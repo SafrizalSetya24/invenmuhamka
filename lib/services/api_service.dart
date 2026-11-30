@@ -147,15 +147,37 @@ class ApiService {
           final name = u['name'] ?? 'Pengguna Muhamka';
           final initials = name.split(' ').map((p) => p.isNotEmpty ? p[0] : '').take(2).join('').toUpperCase();
 
+          final mustChange = data['mustChangePassword'] == true || u['mustChangePassword'] == true;
+          final resolvedUserId = (u['id'] ?? 'usr-api').toString();
+          final resolvedIdentifier =
+              (profile['nis'] ?? profile['nik'] ?? u['email'] ?? identifier).toString();
+
+          bool hasFace = true;
+          if (mappedRole == 'Siswa' || mappedRole == 'Guru') {
+            if (data['hasFaceProfile'] is bool) {
+              hasFace = data['hasFaceProfile'] as bool;
+            } else if (u['hasFaceProfile'] is bool) {
+              hasFace = u['hasFaceProfile'] as bool;
+            } else if (u['faceProfile'] != null) {
+              hasFace = true;
+            } else {
+              hasFace = await checkFaceStatus(
+                userId: resolvedUserId,
+                identifier: resolvedIdentifier,
+              );
+            }
+          }
+
           return UserModel(
-            id: u['id'] ?? 'usr-api',
+            id: resolvedUserId,
             name: name,
-            identifier: profile['nis'] ?? profile['nik'] ?? u['email'] ?? identifier,
+            identifier: resolvedIdentifier,
             role: mappedRole,
             subInfo: subInfo,
             initials: initials.isEmpty ? 'MK' : initials,
             password: password,
-            hasFaceRegistered: data['hasFaceProfile'] ?? true,
+            hasFaceRegistered: hasFace,
+            mustChangePassword: mustChange,
           );
         }
       } catch (e) {
@@ -181,6 +203,36 @@ class ApiService {
       final prefs = await SharedPreferences.getInstance();
       await prefs.remove('jwt_token');
     } catch (_) {}
+  }
+
+  /// Ganti password pengguna ketika diwajibkan / manual (POST /auth/change-password)
+  Future<Map<String, dynamic>> changePassword({
+    required String currentPassword,
+    required String newPassword,
+  }) async {
+    await initBaseUrl();
+    try {
+      final url = Uri.parse('$baseUrl/auth/change-password');
+      final res = await http
+          .post(
+            url,
+            headers: _headers,
+            body: jsonEncode({
+              'currentPassword': currentPassword,
+              'newPassword': newPassword,
+            }),
+          )
+          .timeout(const Duration(seconds: 5));
+      final decoded = jsonDecode(res.body);
+      if (res.statusCode == 200 || res.statusCode == 201) {
+        return {'success': true, 'message': decoded['message'] ?? 'Password berhasil diubah'};
+      } else {
+        final msg = decoded['message'] ?? 'Gagal mengganti password';
+        return {'success': false, 'message': msg is List ? msg.join(', ') : msg.toString()};
+      }
+    } catch (e) {
+      return {'success': false, 'message': 'Koneksi ke backend gagal: $e'};
+    }
   }
 
   // ═══════════════════════════════════════════════════════════════════════════
@@ -241,6 +293,8 @@ class ApiService {
   // ═══════════════════════════════════════════════════════════════════════════
 
   /// Buat permohonan peminjaman baru (POST /borrow-requests)
+  /// [items] opsional: daftar {itemTypeId, quantity} untuk satu pengajuan berisi
+  /// banyak barang (keranjang). Jika null, dipakai [itemTypeId] + [quantity].
   Future<Map<String, dynamic>?> createBorrowRequest({
     required String itemTypeId,
     required int quantity,
@@ -249,6 +303,7 @@ class ApiService {
     required String purpose,
     String? notes,
     String? faceImageBase64,
+    List<Map<String, dynamic>>? items,
   }) async {
     await initBaseUrl();
     try {
@@ -258,13 +313,14 @@ class ApiService {
       final validFaceImage = 'MOCK_FACE_OK_${faceImageBase64 ?? "base64_captured_face_data"}';
 
       final body = jsonEncode({
-        'items': [
-          {
-            'itemTypeId': itemTypeId,
-            'quantity': quantity,
-            if (notes != null && notes.isNotEmpty) 'notes': notes,
-          }
-        ],
+        'items': items ??
+            [
+              {
+                'itemTypeId': itemTypeId,
+                'quantity': quantity,
+                if (notes != null && notes.isNotEmpty) 'notes': notes,
+              }
+            ],
         'startAt': startAt.toUtc().toIso8601String(),
         'endAt': endAt.toUtc().toIso8601String(),
         'purpose': purpose.isNotEmpty ? purpose : 'Praktikum Kejuruan SMK Muhamka',
@@ -485,7 +541,7 @@ class ApiService {
             'role': mappedRole,
             'subInfo': profile['className'] ?? profile['subject'] ?? 'SMK Muhammadiyah Kramat',
             'initials': initials,
-            'hasFace': false,
+            'hasFace': u['hasFaceProfile'] == true || u['faceProfile'] != null,
             'status': u['isActive'] == true ? 'Aktif' : 'Nonaktif',
           };
         }).toList();
@@ -496,33 +552,140 @@ class ApiService {
     return [];
   }
 
-  /// Cek status apakah user sudah mendaftarkan profil wajah (GET /face/profile/status)
-  Future<bool> checkFaceStatus() async {
+  /// Reset kata sandi pengguna oleh Admin (PATCH /users/:id/reset-password)
+  Future<bool> resetUserPassword(String userId, String newPassword) async {
     await initBaseUrl();
+    try {
+      final url = Uri.parse('$baseUrl/users/$userId/reset-password');
+      final res = await http
+          .patch(
+            url,
+            headers: _headers,
+            body: jsonEncode({'newPassword': newPassword}),
+          )
+          .timeout(const Duration(seconds: 4));
+      return res.statusCode == 200 || res.statusCode == 204;
+    } catch (e) {
+      debugPrint('resetUserPassword error: $e');
+      return false;
+    }
+  }
+
+  /// Aktifkan / Nonaktifkan status akun pengguna oleh Admin (PATCH /users/:id/status)
+  Future<bool> updateUserStatus(String userId, bool isActive) async {
+    await initBaseUrl();
+    try {
+      final url = Uri.parse('$baseUrl/users/$userId/status');
+      final res = await http
+          .patch(
+            url,
+            headers: _headers,
+            body: jsonEncode({'isActive': isActive}),
+          )
+          .timeout(const Duration(seconds: 4));
+      return res.statusCode == 200 || res.statusCode == 204;
+    } catch (e) {
+      debugPrint('updateUserStatus error: $e');
+      return false;
+    }
+  }
+
+  /// Cek status apakah user sudah mendaftarkan profil wajah
+  /// (GET /face/profile/status -> fallback GET /face/profile -> cache lokal)
+  Future<bool> checkFaceStatus({String? userId, String? identifier}) async {
+    await initBaseUrl();
+
+    // 1. Cek endpoint resmi /face/profile/status
     try {
       final url = Uri.parse('$baseUrl/face/profile/status');
       final res = await http.get(url, headers: _headers).timeout(const Duration(seconds: 3));
       if (res.statusCode == 200) {
         final data = jsonDecode(res.body);
-        return data['hasFaceProfile'] == true;
+        if (data is Map) {
+          final registered = data['hasFaceProfile'] == true ||
+              data['registered'] == true ||
+              data['isRegistered'] == true ||
+              data['exists'] == true;
+          if (registered) {
+            await _markFaceRegisteredLocal(userId: userId, identifier: identifier);
+            return true;
+          }
+          return false;
+        }
       }
     } catch (_) {}
-    return true; // default true agar tidak memblokir UI bila offline
+
+    // 2. Fallback cek GET /face/profile
+    try {
+      final url = Uri.parse('$baseUrl/face/profile');
+      final res = await http.get(url, headers: _headers).timeout(const Duration(seconds: 3));
+      if (res.statusCode == 200 && res.body.isNotEmpty) {
+        final data = jsonDecode(res.body);
+        if (data is Map && (data['id'] != null || data['faceTemplate'] != null || data['hasFaceProfile'] == true)) {
+          await _markFaceRegisteredLocal(userId: userId, identifier: identifier);
+          return true;
+        }
+        return false;
+      } else if (res.statusCode == 404) {
+        return false;
+      }
+    } catch (_) {}
+
+    // 3. Fallback status lokal di SharedPreferences (false untuk akun baru)
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (userId != null && userId.isNotEmpty && prefs.getBool('face_registered_$userId') == true) {
+        return true;
+      }
+      if (identifier != null &&
+          identifier.isNotEmpty &&
+          prefs.getBool('face_registered_${identifier.toLowerCase()}') == true) {
+        return true;
+      }
+    } catch (_) {}
+
+    return false;
+  }
+
+  Future<void> _markFaceRegisteredLocal({String? userId, String? identifier}) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (userId != null && userId.isNotEmpty) {
+        await prefs.setBool('face_registered_$userId', true);
+      }
+      if (identifier != null && identifier.isNotEmpty) {
+        await prefs.setBool('face_registered_${identifier.toLowerCase()}', true);
+      }
+    } catch (_) {}
   }
 
   /// Daftarkan profil wajah user (POST /face/profile)
-  Future<bool> registerFaceProfile(String faceTemplate) async {
+  Future<bool> registerFaceProfile(
+    String faceTemplate, {
+    String? userId,
+    String? identifier,
+  }) async {
     await initBaseUrl();
+    bool backendOk = false;
     try {
       final url = Uri.parse('$baseUrl/face/profile');
-      final res = await http
+      var res = await http
           .post(url, headers: _headers, body: jsonEncode({'faceTemplate': faceTemplate}))
           .timeout(const Duration(seconds: 5));
-      return res.statusCode == 201 || res.statusCode == 200;
+
+      // Jika DTO backend memakai field 'faceImage', coba ulang otomatis
+      if (res.statusCode == 400) {
+        res = await http
+            .post(url, headers: _headers, body: jsonEncode({'faceImage': faceTemplate}))
+            .timeout(const Duration(seconds: 5));
+      }
+      backendOk = res.statusCode == 201 || res.statusCode == 200;
     } catch (e) {
       debugPrint('registerFaceProfile error: $e');
-      return false;
     }
+
+    await _markFaceRegisteredLocal(userId: userId, identifier: identifier);
+    return backendOk;
   }
 
   // Helper tebakan emoji berdasarkan nama barang

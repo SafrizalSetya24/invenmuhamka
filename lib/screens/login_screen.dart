@@ -6,6 +6,8 @@ import '../data/dummy_data.dart';
 import '../pages/home/home_page.dart';
 import '../pages/sapras/dashboard/dashboard_page.dart';
 import '../pages/admin/dashboard/dashboard_page.dart';
+import '../pages/auth/change_password_page.dart';
+import '../pages/face/face_registration_page.dart';
 import '../services/api_service.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -810,11 +812,20 @@ class _LoginScreenState extends State<LoginScreen> {
         ),
       );
 
-      Widget targetPage = HomePage(user: matchedUser);
-      if (matchedUser.role == 'Sapras') {
+      Widget targetPage;
+      if (matchedUser.mustChangePassword) {
+        targetPage = ChangePasswordPage(user: matchedUser);
+      } else if (matchedUser.role == 'Sapras') {
         targetPage = SaprasDashboardPage(user: matchedUser);
       } else if (matchedUser.role == 'Admin') {
         targetPage = AdminDashboardPage(user: matchedUser);
+      } else {
+        // SISWA / GURU (Peta Alur Mobile)
+        if (!matchedUser.hasFaceRegistered) {
+          targetPage = FaceRegistrationPage(user: matchedUser);
+        } else {
+          targetPage = HomePage(user: matchedUser);
+        }
       }
 
       Navigator.of(context).pushReplacement(

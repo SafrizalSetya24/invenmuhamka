@@ -42,6 +42,7 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
 
   int _selectedUserFilter = 0; // 0: Semua, 1: Siswa, 2: Guru, 3: Sapras, 4: Admin
   int _selectedAuditFilter = 0; // 0: Semua, 1: Auth, 2: Aset, 3: Pengguna
+  bool _isLoadingUsers = true;
 
   @override
   void initState() {
@@ -51,107 +52,25 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
   }
 
   Future<void> _loadUsersFromBackend() async {
+    setState(() => _isLoadingUsers = true);
     try {
       final backendUsers = await ApiService.instance.fetchUsers();
-      if (backendUsers.isNotEmpty && mounted) {
+      if (mounted) {
         setState(() {
-          for (final u in backendUsers) {
-            final idx = _userList.indexWhere((existing) => existing['identifier'] == u['identifier']);
-            if (idx >= 0) {
-              _userList[idx] = u;
-            } else {
-              _userList.insert(0, u);
-            }
-          }
+          _userList = backendUsers;
+          _isLoadingUsers = false;
         });
       }
-    } catch (_) {}
+    } catch (_) {
+      if (mounted) {
+        setState(() => _isLoadingUsers = false);
+      }
+    }
   }
 
   void _initData() {
-    // 1. Data User
-    _userList = [
-      {
-        'id': 'usr-001',
-        'name': 'Safrizal Setya Wira Budiman',
-        'identifier': '22090044',
-        'role': 'Siswa',
-        'subInfo': 'XI RPL 1',
-        'initials': 'SB',
-        'hasFace': true,
-        'status': 'Aktif',
-      },
-      {
-        'id': 'usr-002',
-        'name': 'Ahmad Fauzi, S.Kom.',
-        'identifier': '198705122010011003',
-        'role': 'Guru',
-        'subInfo': 'Guru Produktif RPL',
-        'initials': 'AF',
-        'hasFace': true,
-        'status': 'Aktif',
-      },
-      {
-        'id': 'usr-003',
-        'name': 'Bambang Irawan, S.T.',
-        'identifier': 'sapras',
-        'role': 'Sapras',
-        'subInfo': 'Kepala Unit Sarpras',
-        'initials': 'BI',
-        'hasFace': true,
-        'status': 'Aktif',
-      },
-      {
-        'id': 'usr-004',
-        'name': 'Admin IT Muhamka',
-        'identifier': 'admin',
-        'role': 'Admin',
-        'subInfo': 'Administrator Utama',
-        'initials': 'AD',
-        'hasFace': true,
-        'status': 'Aktif',
-      },
-      {
-        'id': 'usr-005',
-        'name': 'Dedi Prasetyo',
-        'identifier': '22090118',
-        'role': 'Siswa',
-        'subInfo': 'XII TKRO 2',
-        'initials': 'DP',
-        'hasFace': true,
-        'status': 'Aktif',
-      },
-      {
-        'id': 'usr-006',
-        'name': 'Retno Wahyuni, S.Sn',
-        'identifier': '199203152018022001',
-        'role': 'Guru',
-        'subInfo': 'Ketua Konsentrasi DKV',
-        'initials': 'RW',
-        'hasFace': true,
-        'status': 'Aktif',
-      },
-      {
-        'id': 'usr-007',
-        'name': 'Dimas Bagus Anggoro',
-        'identifier': '22090205',
-        'role': 'Siswa',
-        'subInfo': 'XI Las 1',
-        'initials': 'DB',
-        'hasFace': false,
-        'status': 'Aktif',
-      },
-      {
-        'id': 'usr-008',
-        'name': 'Staf Loket Sarpras Pagi',
-        'identifier': 'sapras_pagi',
-        'role': 'Sapras',
-        'subInfo': 'Petugas Loket Gudang',
-        'initials': 'SP',
-        'hasFace': true,
-        'status': 'Aktif',
-      },
-    ];
+    // 1. Data User (Bersih dari dummy data - murni dimuat dari database PostgreSQL backend)
+    _userList = [];
 
     // 2. Data Kategori Aset
     _categoryList = [
@@ -1159,16 +1078,34 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Filter Chips
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
+          // Filter Chips & Refresh
+          Row(
             children: [
-              _buildUserFilterChip('Semua (${_userList.length})', 0),
-              _buildUserFilterChip('Siswa (${_userList.where((u) => u['role'] == 'Siswa').length})', 1),
-              _buildUserFilterChip('Guru (${_userList.where((u) => u['role'] == 'Guru').length})', 2),
-              _buildUserFilterChip('Staf Sapras (${_userList.where((u) => u['role'] == 'Sapras').length})', 3),
-              _buildUserFilterChip('Admin IT (${_userList.where((u) => u['role'] == 'Admin').length})', 4),
+              Expanded(
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    _buildUserFilterChip('Semua (${_userList.length})', 0),
+                    _buildUserFilterChip('Siswa (${_userList.where((u) => u['role'] == 'Siswa').length})', 1),
+                    _buildUserFilterChip('Guru (${_userList.where((u) => u['role'] == 'Guru').length})', 2),
+                    _buildUserFilterChip('Staf Sapras (${_userList.where((u) => u['role'] == 'Sapras').length})', 3),
+                    _buildUserFilterChip('Admin IT (${_userList.where((u) => u['role'] == 'Admin').length})', 4),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              IconButton(
+                tooltip: 'Segarkan data dari database backend',
+                onPressed: _isLoadingUsers ? null : _loadUsersFromBackend,
+                icon: _isLoadingUsers
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.refresh_rounded, color: _primaryBlue),
+              ),
             ],
           ),
           const SizedBox(height: 16),
@@ -1181,14 +1118,52 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
               border: Border.all(color: _borderColor),
             ),
             clipBehavior: Clip.antiAlias,
-            child: filteredUsers.isEmpty
+            child: _isLoadingUsers
                 ? const Padding(
-                    padding: EdgeInsets.all(40),
+                    padding: EdgeInsets.symmetric(vertical: 56, horizontal: 24),
                     child: Center(
-                      child: Text('Tidak ada pengguna yang cocok dengan pencarian.', style: TextStyle(color: _textSecondary, fontSize: 13)),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          CircularProgressIndicator(strokeWidth: 2.5),
+                          SizedBox(height: 16),
+                          Text(
+                            'Memuat data pengguna dari database PostgreSQL backend...',
+                            style: TextStyle(color: _textSecondary, fontSize: 13),
+                          ),
+                        ],
+                      ),
                     ),
                   )
-                : LayoutBuilder(
+                : filteredUsers.isEmpty
+                    ? Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 48, horizontal: 24),
+                        child: Center(
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(Icons.people_outline_rounded, size: 48, color: _textSecondary),
+                              const SizedBox(height: 12),
+                              const Text(
+                                'Belum ada data pengguna yang ditemukan.',
+                                style: TextStyle(color: _textSecondary, fontSize: 13, fontWeight: FontWeight.w500),
+                              ),
+                              const SizedBox(height: 4),
+                              const Text(
+                                'Klik tombol "Tambah Pengguna Baru" untuk mendaftarkan akun ke database backend.',
+                                style: TextStyle(color: _textSecondary, fontSize: 12),
+                              ),
+                              const SizedBox(height: 16),
+                              OutlinedButton.icon(
+                                onPressed: _loadUsersFromBackend,
+                                icon: const Icon(Icons.refresh_rounded, size: 16),
+                                label: const Text('Muat Ulang Data'),
+                              ),
+                            ],
+                          ),
+                        ),
+                      )
+                    : LayoutBuilder(
                     builder: (context, constraints) {
                       const minWidth = 860.0;
                       final tableWidth = constraints.maxWidth > minWidth ? constraints.maxWidth : minWidth;
@@ -1975,16 +1950,24 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
                   return;
                 }
 
-                final chosenPass = passCtrl.text.trim().isNotEmpty ? passCtrl.text.trim() : '123';
-                final parts = nameCtrl.text.trim().split(' ');
-                final initials = parts.length > 1 ? '${parts[0][0]}${parts[1][0]}'.toUpperCase() : parts[0].substring(0, 2).toUpperCase();
+                final chosenPass = passCtrl.text.trim().isNotEmpty ? passCtrl.text.trim() : 'Password123!';
+                if (chosenPass.length < 8) {
+                  messenger.showSnackBar(
+                    const SnackBar(
+                      content: Text('Kata sandi awal minimal 8 karakter sesuai aturan backend!'),
+                      backgroundColor: Colors.orange,
+                    ),
+                  );
+                  return;
+                }
+
                 final inputName = nameCtrl.text.trim();
                 final inputId = idCtrl.text.trim();
                 final inputClass = classCtrl.text.trim();
 
                 Navigator.pop(ctx);
 
-                // Daftarkan ke backend NestJS jika terhubung
+                // Daftarkan ke backend NestJS
                 final res = await ApiService.instance.createUser(
                   role: selectedRole,
                   name: inputName,
@@ -1994,37 +1977,37 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
                 );
 
                 if (!mounted) return;
-                setState(() {
-                  _userList.insert(0, {
-                    'id': res?['id'] ?? 'usr-${DateTime.now().millisecondsSinceEpoch}',
-                    'name': inputName,
-                    'identifier': inputId,
-                    'role': selectedRole,
-                    'subInfo': inputClass.isNotEmpty ? inputClass : '-',
-                    'initials': initials,
-                    'hasFace': false,
-                    'status': 'Aktif',
+
+                if (res != null) {
+                  await _loadUsersFromBackend();
+                  setState(() {
+                    _auditLogs.insert(0, {
+                      'time': 'Baru saja',
+                      'user': _currentUser.name,
+                      'role': 'Admin',
+                      'action': 'CREATE_USER',
+                      'actionBadge': 'USER_ADD',
+                      'desc': 'Mendaftarkan akun baru $selectedRole: $inputName ($inputId) ke PostgreSQL.',
+                      'ip': '192.168.1.10 (Lab IT)',
+                      'status': 'SUCCESS',
+                      'color': const Color(0xFF16A34A),
+                    });
                   });
 
-                  _auditLogs.insert(0, {
-                    'time': 'Baru saja',
-                    'user': _currentUser.name,
-                    'role': 'Admin',
-                    'action': 'CREATE_USER',
-                    'actionBadge': 'USER_ADD',
-                    'desc': 'Mendaftarkan akun baru $selectedRole: $inputName ($inputId).',
-                    'ip': '192.168.1.10 (Lab IT)',
-                    'status': 'SUCCESS',
-                    'color': const Color(0xFF16A34A),
-                  });
-                });
-
-                messenger.showSnackBar(
-                  SnackBar(
-                    content: Text('Akun $selectedRole "$inputName" berhasil dibuat! Kata sandi: "$chosenPass".'),
-                    backgroundColor: const Color(0xFF16A34A),
-                  ),
-                );
+                  messenger.showSnackBar(
+                    SnackBar(
+                      content: Text('Akun $selectedRole "$inputName" ($inputId) berhasil didaftarkan ke backend! Kata sandi awal: "$chosenPass".'),
+                      backgroundColor: const Color(0xFF16A34A),
+                    ),
+                  );
+                } else {
+                  messenger.showSnackBar(
+                    const SnackBar(
+                      content: Text('Gagal membuat akun di database backend. Pastikan format NIS/NUPTK/Email valid dan server aktif.'),
+                      backgroundColor: Colors.red,
+                    ),
+                  );
+                }
               },
               child: const Text('Simpan Pengguna'),
             ),
@@ -2048,34 +2031,52 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
           ],
         ),
         content: Text(
-          'Apakah Anda yakin ingin mengatur ulang kata sandi untuk ${user['name']} (${user['identifier']}) ke sandi default ("123")?',
+          'Apakah Anda yakin ingin mengatur ulang kata sandi untuk ${user['name']} (${user['identifier']}) ke sandi default ("Password123!")?',
           style: const TextStyle(fontSize: 12.5, height: 1.4),
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Batal')),
           ElevatedButton(
             style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFD97706), foregroundColor: Colors.white),
-            onPressed: () {
+            onPressed: () async {
+              final messenger = ScaffoldMessenger.of(context);
               Navigator.pop(ctx);
-              setState(() {
-                _auditLogs.insert(0, {
-                  'time': 'Baru saja',
-                  'user': _currentUser.name,
-                  'role': 'Admin',
-                  'action': 'RESET_PASSWORD',
-                  'actionBadge': 'SECURITY',
-                  'desc': 'Reset kata sandi ${user['name']} (${user['identifier']}) menjadi "123".',
-                  'ip': '192.168.1.10 (Lab IT)',
-                  'status': 'WARNING',
-                  'color': const Color(0xFFD97706),
+
+              final userId = user['id']?.toString() ?? '';
+              bool ok = true;
+              if (userId.isNotEmpty && !userId.startsWith('usr-')) {
+                ok = await ApiService.instance.resetUserPassword(userId, 'Password123!');
+              }
+
+              if (!mounted) return;
+              if (ok) {
+                setState(() {
+                  _auditLogs.insert(0, {
+                    'time': 'Baru saja',
+                    'user': _currentUser.name,
+                    'role': 'Admin',
+                    'action': 'RESET_PASSWORD',
+                    'actionBadge': 'SECURITY',
+                    'desc': 'Reset kata sandi ${user['name']} (${user['identifier']}) menjadi "Password123!".',
+                    'ip': '192.168.1.10 (Lab IT)',
+                    'status': 'WARNING',
+                    'color': const Color(0xFFD97706),
+                  });
                 });
-              });
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: Text('Kata sandi untuk ${user['name']} berhasil direset ke "123".'),
-                  backgroundColor: const Color(0xFFD97706),
-                ),
-              );
+                messenger.showSnackBar(
+                  SnackBar(
+                    content: Text('Kata sandi untuk ${user['name']} berhasil direset ke "Password123!".'),
+                    backgroundColor: const Color(0xFFD97706),
+                  ),
+                );
+              } else {
+                messenger.showSnackBar(
+                  SnackBar(
+                    content: Text('Gagal mereset kata sandi ${user['name']} di database backend.'),
+                    backgroundColor: Colors.red,
+                  ),
+                );
+              }
             },
             child: const Text('Reset Sandi'),
           ),
@@ -2135,7 +2136,7 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
     );
   }
 
-  // D. Hapus Pengguna
+  // D. Hapus / Nonaktifkan Pengguna
   void _confirmDeleteUser(Map<String, dynamic> user) {
     showDialog(
       context: context,
@@ -2145,41 +2146,49 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
           children: [
             Icon(Icons.warning_amber_rounded, color: Color(0xFFDC2626)),
             SizedBox(width: 8),
-            Text('Hapus Akun Pengguna', style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
+            Text('Nonaktifkan Akun Pengguna', style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
           ],
         ),
         content: Text(
-          'Apakah Anda yakin ingin menghapus akun ${user['name']} (${user['identifier']})? Tindakan ini akan dicatat ke dalam audit log.',
+          'Apakah Anda yakin ingin menonaktifkan akun ${user['name']} (${user['identifier']})? Status akun akan diubah di database PostgreSQL backend.',
           style: const TextStyle(fontSize: 12.5, height: 1.4),
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Batal')),
           ElevatedButton(
             style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFDC2626), foregroundColor: Colors.white),
-            onPressed: () {
+            onPressed: () async {
+              final messenger = ScaffoldMessenger.of(context);
               Navigator.pop(ctx);
+
+              final userId = user['id']?.toString() ?? '';
+              if (userId.isNotEmpty && !userId.startsWith('usr-')) {
+                await ApiService.instance.updateUserStatus(userId, false);
+              }
+
+              if (!mounted) return;
               setState(() {
                 _userList.remove(user);
                 _auditLogs.insert(0, {
                   'time': 'Baru saja',
                   'user': _currentUser.name,
                   'role': 'Admin',
-                  'action': 'DELETE_USER',
+                  'action': 'DEACTIVATE_USER',
                   'actionBadge': 'USER_DEL',
-                  'desc': 'Menghapus permanen akun ${user['name']} (${user['identifier']}).',
+                  'desc': 'Menonaktifkan akun ${user['name']} (${user['identifier']}) dari database.',
                   'ip': '192.168.1.10 (Lab IT)',
-                  'status': 'FAILED',
+                  'status': 'WARNING',
                   'color': const Color(0xFFDC2626),
                 });
               });
-              ScaffoldMessenger.of(context).showSnackBar(
+              messenger.showSnackBar(
                 SnackBar(
-                  content: Text('Akun ${user['name']} berhasil dihapus dari sistem.'),
+                  content: Text('Akun ${user['name']} berhasil dinonaktifkan.'),
                   backgroundColor: const Color(0xFFDC2626),
                 ),
               );
             },
-            child: const Text('Hapus Akun'),
+            child: const Text('Nonaktifkan'),
           ),
         ],
       ),

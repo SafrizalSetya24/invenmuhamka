@@ -1,13 +1,13 @@
 import 'package:flutter/material.dart';
 import '../../data/dummy_data.dart';
-import '../cart/cart_page.dart';
-import 'borrowing_success_page.dart';
+import '../../services/cart_service.dart';
 
 class FaceVerificationPage extends StatefulWidget {
   final UserModel? user;
-  final List<CartItemModel> cartItems;
+  final List<CartItem> cartItems;
   final String keperluan;
   final String durasi;
+  final bool popOnSuccess;
 
   const FaceVerificationPage({
     super.key,
@@ -15,6 +15,7 @@ class FaceVerificationPage extends StatefulWidget {
     required this.cartItems,
     required this.keperluan,
     required this.durasi,
+    this.popOnSuccess = true,
   });
 
   @override
@@ -40,14 +41,7 @@ class _FaceVerificationPageState extends State<FaceVerificationPage> {
 
       Future.delayed(const Duration(milliseconds: 700), () {
         if (!mounted) return;
-        Navigator.of(context).pushReplacement(
-          MaterialPageRoute(
-            builder: (context) => BorrowingSuccessPage(
-              user: _currentUser,
-              cartItems: widget.cartItems,
-            ),
-          ),
-        );
+        Navigator.of(context).pop(true);
       });
     });
   }

@@ -7,6 +7,7 @@ class UserModel {
   final String initials;
   final String password;
   final bool hasFaceRegistered;
+  final bool mustChangePassword;
 
   const UserModel({
     required this.id,
@@ -17,6 +18,7 @@ class UserModel {
     required this.initials,
     required this.password,
     this.hasFaceRegistered = true,
+    this.mustChangePassword = false,
   });
 }
 

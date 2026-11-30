@@ -3,12 +3,9 @@ import 'package:google_fonts/google_fonts.dart';
 
 import '../../data/dummy_data.dart';
 import '../../services/api_service.dart';
-import '../../utils/logout_helper.dart';
-import '../../utils/nav_helper.dart';
-import '../cart/cart_page.dart';
-import '../feedback/feedback_page.dart';
-import '../history/borrowing_history_page.dart';
-import '../notification/notification_page.dart';
+import '../../services/cart_service.dart';
+import '../borrowing/borrowing_form_page.dart';
+import '../profile/profile_page.dart';
 
 class HomePage extends StatefulWidget {
   final UserModel? user;
@@ -22,36 +19,28 @@ class HomePage extends StatefulWidget {
 class _HomePageState extends State<HomePage> {
   // Palet Warna Resmi SMK Muhammadiyah Kramat & Senada dengan Sarpras
   static const Color _primaryBlue = Color(0xFF0038A8);
-  static const Color _deepNavy = Color(0xFF061A40);
   static const Color _lightBg = Color(0xFFF3F6FC);
   static const Color _borderColor = Color(0xFFE2E8F0);
   static const Color _textPrimary = Color(0xFF0F172A);
   static const Color _textSecondary = Color(0xFF64748B);
 
-  // Tab Index: 0 = Beranda, 1 = Katalog, 2 = Tiket QR, 3 = Profil
+  // Tab Index: 0 = Beranda, 1 = Katalog, 2 = Keranjang, 3 = Riwayat, 4 = Notifikasi
   int _currentTabIndex = 0;
   String _catalogSearchQuery = '';
   final TextEditingController _searchCtrl = TextEditingController();
   int _unreadNotifCount = 2;
   late List<Map<String, dynamic>> _notificationsList;
 
-  // State Peminjaman Berjalan & Status Lifecycle Tiket Backend
-  // Status backend: WAITING_APPROVAL, APPROVED, HANDED_OVER, RETURNED
+  // State Peminjaman Berjalan
+  // Status backend: WAITING_APPROVAL, APPROVED, HANDED_OVER, COMPLETED
   String _currentLoanStatus = 'APPROVED';
   late Map<String, dynamic> _activeLoan;
   bool _hasActiveLoan = true;
-  String _studentClass = 'XII RPL 1';
-  String? _customProfilePhoto;
 
-  // State Filter Katalog
-  String _selectedCategory = 'Semua';
-
-  // State Pengembalian
-  int _returnRating = 5;
-  bool _condFisikUtuh = true;
-  bool _condAksesorisLengkap = true;
-  bool _condFungsiNormal = true;
-  final TextEditingController _returnNotesCtrl = TextEditingController();
+  // State Filter Katalog, Riwayat & Notifikasi
+  int _selectedCatalogTab = 0; // 0 = Barang Per Unit, 1 = Barang Habis Pakai
+  String _historyStatusFilter = 'Semua';
+  int _notifTabFilter = 0; // 0 = Semua, 1 = Peminjaman, 2 = Sistem
 
   UserModel get _currentUser =>
       widget.user ?? DummyData.users.first; // Default Safrizal / Siswa
@@ -103,7 +92,8 @@ class _HomePageState extends State<HomePage> {
       'category': 'Pengelasan & Fabrikasi',
       'itemClass': 'PER_UNIT',
       'condition': 'LAYAK_PAKAI',
-      'specs': 'Daya 900 Watt, Ampere 10-120A, Dilengkapi Kedok Las & Tang Jepit',
+      'specs':
+          'Daya 900 Watt, Ampere 10-120A, Dilengkapi Kedok Las & Tang Jepit',
       'stock': 2,
       'total': 3,
       'location': 'Bengkel Fabrikasi Gedung C',
@@ -217,18 +207,25 @@ class _HomePageState extends State<HomePage> {
       if (items.isNotEmpty && mounted) {
         setState(() {
           for (final it in items) {
-            if (!_catalogItems.any((c) => c['name'].toString().toLowerCase() == it.name.toLowerCase())) {
+            if (!_catalogItems.any(
+              (c) =>
+                  c['name'].toString().toLowerCase() == it.name.toLowerCase(),
+            )) {
               _catalogItems.add({
                 'id': it.id,
                 'name': it.name,
                 'category': it.category,
-                'itemClass': it.type == ItemType.consumable ? 'CONSUMABLE' : 'PER_UNIT',
+                'itemClass': it.type == ItemType.consumable
+                    ? 'CONSUMABLE'
+                    : 'PER_UNIT',
                 'condition': 'LAYAK_PAKAI',
                 'specs': it.description,
                 'stock': it.availableStock,
                 'total': it.totalStock,
                 'location': it.location,
-                'icon': it.type == ItemType.consumable ? Icons.category_outlined : Icons.inventory_2_outlined,
+                'icon': it.type == ItemType.consumable
+                    ? Icons.category_outlined
+                    : Icons.inventory_2_outlined,
                 'isAvailable': it.availableStock > 0,
               });
             }
@@ -249,7 +246,8 @@ class _HomePageState extends State<HomePage> {
         if (activeReq.isNotEmpty) {
           final items = activeReq['items'] as List? ?? [];
           final firstItem = items.isNotEmpty ? items.first : null;
-          final itemTypeName = firstItem?['itemType']?['name'] ?? 'Alat Praktik';
+          final itemTypeName =
+              firstItem?['itemType']?['name'] ?? 'Alat Praktik';
           final startAtStr = activeReq['startAt'] ?? '';
           final endAtStr = activeReq['endAt'] ?? '';
 
@@ -261,8 +259,11 @@ class _HomePageState extends State<HomePage> {
               'ticketCode': activeReq['requestCode'] ?? 'BR-2026',
               'itemName': itemTypeName,
               'itemClass': firstItem?['itemType']?['itemClass'] ?? 'PER_UNIT',
-              'assignedUnitId': activeReq['bookings'] != null && (activeReq['bookings'] as List).isNotEmpty
-                  ? (activeReq['bookings'][0]['inventoryUnit']?['inventoryCode'] ?? 'UNIT-01')
+              'assignedUnitId':
+                  activeReq['bookings'] != null &&
+                      (activeReq['bookings'] as List).isNotEmpty
+                  ? (activeReq['bookings'][0]['inventoryUnit']?['inventoryCode'] ??
+                        'UNIT-01')
                   : 'Menunggu Unit',
               'unitCondition': 'LAYAK_PAKAI',
               'category': 'Peralatan Praktik',
@@ -285,7 +286,6 @@ class _HomePageState extends State<HomePage> {
   @override
   void dispose() {
     _searchCtrl.dispose();
-    _returnNotesCtrl.dispose();
     super.dispose();
   }
 
@@ -297,14 +297,23 @@ class _HomePageState extends State<HomePage> {
     final Widget mobileApp = Scaffold(
       backgroundColor: _lightBg,
       appBar: _buildTopAppBar(),
-      body: _buildCurrentTab(),
+      body: IndexedStack(
+        index: _currentTabIndex.clamp(0, 4),
+        children: [
+          _buildHomeTab(),
+          _buildCatalogTab(),
+          _buildCartTab(),
+          _buildHistoryTab(),
+          _buildNotificationTab(),
+        ],
+      ),
       bottomNavigationBar: _buildBottomNav(),
     );
 
     if (isDesktop) {
-      return Scaffold(
-        backgroundColor: const Color(0xFFF1F5F9),
-        body: Center(
+      return ColoredBox(
+        color: const Color(0xFFF1F5F9),
+        child: Center(
           child: Container(
             width: 440,
             height: double.infinity,
@@ -327,21 +336,6 @@ class _HomePageState extends State<HomePage> {
     return mobileApp;
   }
 
-  Widget _buildCurrentTab() {
-    switch (_currentTabIndex) {
-      case 0:
-        return _buildHomeTab();
-      case 1:
-        return _buildCatalogTab();
-      case 2:
-        return _buildTicketTab();
-      case 3:
-        return _buildProfileTab();
-      default:
-        return _buildHomeTab();
-    }
-  }
-
   // ─── TOP APP BAR (1-TO-1 DENGAN MOCKUP GAMBAR USER) ───────────────────────
   PreferredSizeWidget _buildTopAppBar() {
     return PreferredSize(
@@ -358,25 +352,21 @@ class _HomePageState extends State<HomePage> {
             children: [
               // Avatar Kotak Rounded Biru dengan Inisial (MR / SB)
               InkWell(
-                onTap: () => setState(() => _currentTabIndex = 3),
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => ProfilePage(user: _currentUser),
+                  ),
+                ),
                 borderRadius: BorderRadius.circular(12),
                 child: Container(
                   width: 44,
                   height: 44,
                   decoration: BoxDecoration(
-                    gradient: _customProfilePhoto == null
-                        ? const LinearGradient(
-                            colors: [_primaryBlue, Color(0xFF1D4ED8)],
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
-                          )
-                        : null,
-                    image: _customProfilePhoto != null
-                        ? DecorationImage(
-                            image: NetworkImage(_customProfilePhoto!),
-                            fit: BoxFit.cover,
-                          )
-                        : null,
+                    gradient: const LinearGradient(
+                      colors: [_primaryBlue, Color(0xFF1D4ED8)],
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                    ),
                     borderRadius: BorderRadius.circular(12),
                     boxShadow: [
                       BoxShadow(
@@ -387,17 +377,15 @@ class _HomePageState extends State<HomePage> {
                     ],
                   ),
                   alignment: Alignment.center,
-                  child: _customProfilePhoto == null
-                      ? Text(
-                          _currentUser.initials,
-                          style: GoogleFonts.poppins(
-                            color: Colors.white,
-                            fontWeight: FontWeight.bold,
-                            fontSize: 15,
-                            letterSpacing: -0.5,
-                          ),
-                        )
-                      : null,
+                  child: Text(
+                    _currentUser.initials,
+                    style: GoogleFonts.poppins(
+                      color: Colors.white,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 15,
+                      letterSpacing: -0.5,
+                    ),
+                  ),
                 ),
               ),
               const SizedBox(width: 12),
@@ -433,31 +421,6 @@ class _HomePageState extends State<HomePage> {
                   ],
                 ),
               ),
-
-              // Bell Notifikasi dengan Badge Merah
-              Stack(
-                alignment: Alignment.center,
-                children: [
-                  IconButton(
-                    icon: const Icon(Icons.notifications_none_rounded, color: _textPrimary, size: 24),
-                    tooltip: 'Notifikasi',
-                    onPressed: _showNotificationBottomSheet,
-                  ),
-                  if (_unreadNotifCount > 0)
-                    Positioned(
-                      top: 8,
-                      right: 8,
-                      child: Container(
-                        width: 8,
-                        height: 8,
-                        decoration: const BoxDecoration(
-                          color: Color(0xFFDC2626),
-                          shape: BoxShape.circle,
-                        ),
-                      ),
-                    ),
-                ],
-              ),
             ],
           ),
         ),
@@ -465,7 +428,7 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  // ─── BOTTOM NAVIGATION BAR (MENEMPEL DI BAWAH SCREEN TANPA CENTER) ────────
+  // ─── BOTTOM NAVIGATION BAR (1-TO-1 DENGAN MOCKUP GAMBAR USER) ────────────
   Widget _buildBottomNav() {
     return Container(
       decoration: const BoxDecoration(
@@ -479,53 +442,125 @@ class _HomePageState extends State<HomePage> {
           ),
         ],
       ),
-      child: BottomNavigationBar(
-        currentIndex: _currentTabIndex,
-        onTap: (idx) => setState(() => _currentTabIndex = idx),
-        type: BottomNavigationBarType.fixed,
-        backgroundColor: Colors.white,
-        selectedItemColor: _primaryBlue,
-        unselectedItemColor: const Color(0xFF94A3B8),
-        selectedFontSize: 11,
-        unselectedFontSize: 10.5,
-        selectedLabelStyle: GoogleFonts.poppins(fontWeight: FontWeight.bold),
-        unselectedLabelStyle: GoogleFonts.poppins(fontWeight: FontWeight.w500),
-        elevation: 0,
-        items: [
-          const BottomNavigationBarItem(
-            icon: Icon(Icons.home_rounded),
-            label: 'Beranda',
-          ),
-          const BottomNavigationBarItem(
-            icon: Icon(Icons.grid_view_rounded),
-            label: 'Katalog',
-          ),
-          BottomNavigationBarItem(
-            icon: Stack(
+      padding: const EdgeInsets.only(top: 8, bottom: 8),
+      child: SafeArea(
+        top: false,
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceAround,
+          children: [
+            _buildCustomNavItem(
+              index: 0,
+              label: 'Beranda',
+              activeIcon: Icons.home_rounded,
+              inactiveIcon: Icons.home_outlined,
+            ),
+            _buildCustomNavItem(
+              index: 1,
+              label: 'Katalog',
+              activeIcon: Icons.inbox_rounded,
+              inactiveIcon: Icons.inbox_outlined,
+            ),
+            AnimatedBuilder(
+              animation: CartService.instance,
+              builder: (context, _) {
+                final count = CartService.instance.itemCount;
+                return _buildCustomNavItem(
+                  index: 2,
+                  label: 'Keranjang',
+                  activeIcon: Icons.shopping_cart_rounded,
+                  inactiveIcon: Icons.shopping_cart_outlined,
+                  badgeCount: count > 0 ? count : null,
+                );
+              },
+            ),
+            _buildCustomNavItem(
+              index: 3,
+              label: 'Riwayat',
+              activeIcon: Icons.history_rounded,
+              inactiveIcon: Icons.history_rounded,
+            ),
+            _buildCustomNavItem(
+              index: 4,
+              label: 'Notifikasi',
+              activeIcon: Icons.notifications_rounded,
+              inactiveIcon: Icons.notifications_none_outlined,
+              badgeCount: _unreadNotifCount > 0 ? _unreadNotifCount : null,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildCustomNavItem({
+    required int index,
+    required String label,
+    required IconData activeIcon,
+    required IconData inactiveIcon,
+    int? badgeCount,
+  }) {
+    final isSelected = _currentTabIndex == index;
+    return InkWell(
+      onTap: () => setState(() => _currentTabIndex = index),
+      borderRadius: BorderRadius.circular(16),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Stack(
+              clipBehavior: Clip.none,
               children: [
-                const Icon(Icons.qr_code_2_rounded),
-                if (_hasActiveLoan)
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: isSelected ? const Color(0xFFDCE8FD) : Colors.transparent,
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  child: Icon(
+                    isSelected ? activeIcon : inactiveIcon,
+                    size: 22,
+                    color: isSelected ? _primaryBlue : const Color(0xFF64748B),
+                  ),
+                ),
+                if (badgeCount != null && badgeCount > 0)
                   Positioned(
-                    top: 0,
-                    right: 0,
+                    top: -2,
+                    right: 6,
                     child: Container(
-                      width: 7,
-                      height: 7,
+                      padding: const EdgeInsets.all(3),
                       decoration: const BoxDecoration(
-                        color: Color(0xFF16A34A),
+                        color: Color(0xFFDC2626),
                         shape: BoxShape.circle,
+                      ),
+                      constraints: const BoxConstraints(
+                        minWidth: 16,
+                        minHeight: 16,
+                      ),
+                      child: Text(
+                        '$badgeCount',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 9,
+                          fontWeight: FontWeight.bold,
+                        ),
+                        textAlign: TextAlign.center,
                       ),
                     ),
                   ),
               ],
             ),
-            label: 'Tiket QR',
-          ),
-          const BottomNavigationBarItem(
-            icon: Icon(Icons.person_outline_rounded),
-            label: 'Profil',
-          ),
-        ],
+            const SizedBox(height: 3),
+            Text(
+              label,
+              style: GoogleFonts.poppins(
+                fontSize: 11,
+                fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+                color: isSelected ? _primaryBlue : const Color(0xFF64748B),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -575,7 +610,10 @@ class _HomePageState extends State<HomePage> {
                 ),
                 const SizedBox(height: 8),
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 3,
+                  ),
                   decoration: BoxDecoration(
                     color: const Color(0xFFDCFCE7),
                     borderRadius: BorderRadius.circular(20),
@@ -584,10 +622,16 @@ class _HomePageState extends State<HomePage> {
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Icon(Icons.check_circle_rounded, size: 12, color: Color(0xFF16A34A)),
+                      const Icon(
+                        Icons.check_circle_rounded,
+                        size: 12,
+                        color: Color(0xFF16A34A),
+                      ),
                       const SizedBox(width: 4),
                       Text(
-                        _currentUser.role == 'Siswa' ? 'Siswa Aktif' : 'Guru Aktif',
+                        _currentUser.role == 'Siswa'
+                            ? 'Siswa Aktif'
+                            : 'Guru Aktif',
                         style: GoogleFonts.poppins(
                           color: const Color(0xFF15803D),
                           fontSize: 10.5,
@@ -643,7 +687,11 @@ class _HomePageState extends State<HomePage> {
                           borderRadius: BorderRadius.circular(12),
                           border: Border.all(color: const Color(0xFFE2E8F0)),
                         ),
-                        child: const Icon(Icons.camera_alt_rounded, size: 30, color: _primaryBlue),
+                        child: const Icon(
+                          Icons.camera_alt_rounded,
+                          size: 30,
+                          color: _primaryBlue,
+                        ),
                       ),
                       const SizedBox(width: 14),
                       Expanded(
@@ -662,16 +710,23 @@ class _HomePageState extends State<HomePage> {
                             const SizedBox(height: 5),
                             // Badge Status Lifecycle Backend
                             Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 3,
+                              ),
                               decoration: BoxDecoration(
                                 color: _currentLoanStatus == 'APPROVED'
                                     ? const Color(0xFFDCFCE7)
-                                    : (_currentLoanStatus == 'HANDED_OVER' ? const Color(0xFFDBEAFE) : const Color(0xFFFEF3C7)),
+                                    : (_currentLoanStatus == 'HANDED_OVER'
+                                          ? const Color(0xFFDBEAFE)
+                                          : const Color(0xFFFEF3C7)),
                                 borderRadius: BorderRadius.circular(14),
                                 border: Border.all(
                                   color: _currentLoanStatus == 'APPROVED'
                                       ? const Color(0xFF86EFAC)
-                                      : (_currentLoanStatus == 'HANDED_OVER' ? const Color(0xFF93C5FD) : const Color(0xFFFDE68A)),
+                                      : (_currentLoanStatus == 'HANDED_OVER'
+                                            ? const Color(0xFF93C5FD)
+                                            : const Color(0xFFFDE68A)),
                                 ),
                               ),
                               child: Row(
@@ -683,7 +738,9 @@ class _HomePageState extends State<HomePage> {
                                     decoration: BoxDecoration(
                                       color: _currentLoanStatus == 'APPROVED'
                                           ? const Color(0xFF16A34A)
-                                          : (_currentLoanStatus == 'HANDED_OVER' ? _primaryBlue : const Color(0xFFD97706)),
+                                          : (_currentLoanStatus == 'HANDED_OVER'
+                                                ? _primaryBlue
+                                                : const Color(0xFFD97706)),
                                       shape: BoxShape.circle,
                                     ),
                                   ),
@@ -691,11 +748,15 @@ class _HomePageState extends State<HomePage> {
                                   Text(
                                     _currentLoanStatus == 'APPROVED'
                                         ? 'Siap Diambil di Loket'
-                                        : (_currentLoanStatus == 'HANDED_OVER' ? 'Sedang Digunakan' : 'Menunggu Persetujuan'),
+                                        : (_currentLoanStatus == 'HANDED_OVER'
+                                              ? 'Sedang Digunakan'
+                                              : 'Menunggu Persetujuan'),
                                     style: GoogleFonts.poppins(
                                       color: _currentLoanStatus == 'APPROVED'
                                           ? const Color(0xFF15803D)
-                                          : (_currentLoanStatus == 'HANDED_OVER' ? _primaryBlue : const Color(0xFFB45309)),
+                                          : (_currentLoanStatus == 'HANDED_OVER'
+                                                ? _primaryBlue
+                                                : const Color(0xFFB45309)),
                                       fontSize: 10,
                                       fontWeight: FontWeight.bold,
                                     ),
@@ -713,7 +774,10 @@ class _HomePageState extends State<HomePage> {
                   // Keterangan Deadline Sesuai Backend
                   Container(
                     width: double.infinity,
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 6,
+                    ),
                     decoration: BoxDecoration(
                       color: const Color(0xFFF8FAFC),
                       borderRadius: BorderRadius.circular(8),
@@ -723,54 +787,67 @@ class _HomePageState extends State<HomePage> {
                       _currentLoanStatus == 'APPROVED'
                           ? 'Batas Pengambilan: ${_activeLoan['noShowDeadline']} (Loket Gudang Sarpras B)'
                           : (_currentLoanStatus == 'HANDED_OVER'
-                              ? 'Harus Dikembalikan Sebelum: ${_activeLoan['dueDate']} (Unit: ${_activeLoan['assignedUnitId']})'
-                              : 'Batas Review Petugas Sapras: 2 Jam sejak dibuat (${_activeLoan['approvalDeadline']})'),
-                      style: GoogleFonts.poppins(fontSize: 10, color: const Color(0xFF64748B), fontWeight: FontWeight.w500),
+                                ? 'Harus Dikembalikan Sebelum: ${_activeLoan['dueDate']} (Unit: ${_activeLoan['assignedUnitId']})'
+                                : 'Batas Review Petugas Sapras: 2 Jam sejak dibuat (${_activeLoan['approvalDeadline']})'),
+                      style: GoogleFonts.poppins(
+                        fontSize: 10,
+                        color: const Color(0xFF64748B),
+                        fontWeight: FontWeight.w500,
+                      ),
                     ),
                   ),
                   const SizedBox(height: 12),
 
-                  // Dua Tombol Sesuai Lifecycle Backend
+                  // Tombol Aksi Sesuai Flow
                   Row(
                     children: [
                       Expanded(
                         child: ElevatedButton(
-                          onPressed: () => setState(() => _currentTabIndex = 2), // Ke Tiket QR
+                          onPressed: () => setState(() => _currentTabIndex = 3),
                           style: ElevatedButton.styleFrom(
                             backgroundColor: _primaryBlue,
                             foregroundColor: Colors.white,
                             elevation: 0,
                             padding: const EdgeInsets.symmetric(vertical: 10),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(10),
+                            ),
                           ),
                           child: Text(
-                            _currentLoanStatus == 'APPROVED' ? 'Buka Tiket Loket' : (_currentLoanStatus == 'HANDED_OVER' ? 'Lihat Tiket' : 'Status Permohonan'),
-                            style: GoogleFonts.poppins(fontSize: 11.5, fontWeight: FontWeight.bold),
+                            'Lihat Detail',
+                            style: GoogleFonts.poppins(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.bold,
+                            ),
                           ),
                         ),
                       ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: OutlinedButton(
-                          onPressed: () {
-                            if (_currentLoanStatus == 'HANDED_OVER') {
-                              _showReturnInspectionDialog();
-                            } else {
-                              _showCancelLoanDialog();
-                            }
-                          },
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: _currentLoanStatus == 'HANDED_OVER' ? _textPrimary : const Color(0xFFDC2626),
-                            side: BorderSide(color: _currentLoanStatus == 'HANDED_OVER' ? const Color(0xFFCBD5E1) : const Color(0xFFFCA5A5), width: 1.2),
-                            padding: const EdgeInsets.symmetric(vertical: 10),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                          ),
-                          child: Text(
-                            _currentLoanStatus == 'HANDED_OVER' ? 'Panduan Kembali' : 'Batalkan Pinjam',
-                            style: GoogleFonts.poppins(fontSize: 11.5, fontWeight: FontWeight.w600),
+                      if (_currentLoanStatus != 'HANDED_OVER') ...[
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: OutlinedButton(
+                            onPressed: _showCancelLoanDialog,
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: const Color(0xFFDC2626),
+                              side: const BorderSide(
+                                color: Color(0xFFFCA5A5),
+                                width: 1.2,
+                              ),
+                              padding: const EdgeInsets.symmetric(vertical: 10),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                            ),
+                            child: Text(
+                              'Batalkan Pinjam',
+                              style: GoogleFonts.poppins(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
                           ),
                         ),
-                      ),
+                      ],
                     ],
                   ),
                 ],
@@ -779,116 +856,50 @@ class _HomePageState extends State<HomePage> {
             const SizedBox(height: 16),
           ],
 
-          // 3. 4 Tombol Aksi Cepat (Scan Barcode, Katalog, Tiket, Riwayat)
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              _buildQuickSquareAction(
-                icon: Icons.qr_code_scanner_rounded,
-                label: 'Scan Barcode',
-                onTap: _showScanBarcodeQuickDialog,
-              ),
-              _buildQuickSquareAction(
-                icon: Icons.grid_view_rounded,
-                label: 'Katalog',
-                onTap: () => setState(() => _currentTabIndex = 1),
-              ),
-              _buildQuickSquareAction(
-                icon: Icons.confirmation_number_outlined,
-                label: 'Tiket',
-                onTap: () => setState(() => _currentTabIndex = 2),
-              ),
-              _buildQuickSquareAction(
-                icon: Icons.history_rounded,
-                label: 'Riwayat',
-                onTap: () => NavHelper.navigateTo(context, BorrowingHistoryPage(user: _currentUser)),
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
-
-          // 4. 4 Kartu Metrik Ringkas (2x2 Grid Persis Mockup)
+          // 3. 4 Kartu Metrik Ringkas (2x2 Grid)
           Row(
             children: [
               Expanded(
                 child: _buildMetricTile(
-                  title: 'Alat Dipinjam:',
-                  value: _hasActiveLoan ? '1 Unit' : '0 Unit',
-                  onTap: () => setState(() => _currentTabIndex = 2),
+                  title: 'Peminjaman Aktif:',
+                  value: _hasActiveLoan ? '1 Pengajuan' : '0 Pengajuan',
+                  onTap: () => setState(() => _currentTabIndex = 3),
                 ),
               ),
               const SizedBox(width: 10),
               Expanded(
                 child: _buildMetricTile(
-                  title: 'Status Tiket:',
-                  value: _hasActiveLoan ? 'Siap Diambil' : '0 Tiket',
-                  onTap: () => setState(() => _currentTabIndex = 2),
+                  title: 'Katalog Tersedia:',
+                  value: '${_catalogItems.length} Jenis',
+                  onTap: () => setState(() => _currentTabIndex = 1),
                 ),
               ),
             ],
           ),
           const SizedBox(height: 10),
-          Row(
-            children: [
-              Expanded(
-                child: _buildMetricTile(
-                  title: 'Keranjang:',
-                  value: '0',
-                  onTap: () => NavHelper.navigateTo(context, CartPage(user: _currentUser)),
+          AnimatedBuilder(
+            animation: CartService.instance,
+            builder: (context, _) => Row(
+              children: [
+                Expanded(
+                  child: _buildMetricTile(
+                    title: 'Keranjang:',
+                    value: '${CartService.instance.itemCount} Jenis',
+                    onTap: () => setState(() => _currentTabIndex = 2),
+                  ),
                 ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: _buildMetricTile(
-                  title: 'Riwayat:',
-                  value: '14',
-                  onTap: () => NavHelper.navigateTo(context, BorrowingHistoryPage(user: _currentUser)),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 24),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildQuickSquareAction({
-    required IconData icon,
-    required String label,
-    required VoidCallback onTap,
-  }) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(14),
-      child: Column(
-        children: [
-          Container(
-            width: 58,
-            height: 58,
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: _borderColor),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.02),
-                  blurRadius: 6,
-                  offset: const Offset(0, 2),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: _buildMetricTile(
+                    title: 'Riwayat Pinjam:',
+                    value: 'Lihat Semua',
+                    onTap: () => setState(() => _currentTabIndex = 3),
+                  ),
                 ),
               ],
             ),
-            child: Icon(icon, color: const Color(0xFF334155), size: 24),
           ),
-          const SizedBox(height: 6),
-          Text(
-            label,
-            style: GoogleFonts.poppins(
-              fontSize: 10.5,
-              fontWeight: FontWeight.w600,
-              color: const Color(0xFF475569),
-            ),
-          ),
+          const SizedBox(height: 24),
         ],
       ),
     );
@@ -946,34 +957,25 @@ class _HomePageState extends State<HomePage> {
   // TAB 1: KATALOG ALAT & FORM PENGAJUAN PINJAM (SESUAI BACKEND)
   // ═══════════════════════════════════════════════════════════════════════════
   Widget _buildCatalogTab() {
-    final categories = [
-      'Semua',
-      'Peralatan Praktik',
-      'Bahan Praktik',
-      'Multimedia & DKV',
-      'Elektronika & IoT',
-      'Otomotif & Listrik',
-      'Pengelasan & Fabrikasi',
-      'Komputer & IT',
-    ];
+    final perUnitCount = _catalogItems
+        .where((it) => it['itemClass'] == 'PER_UNIT')
+        .length;
+    final consumableCount = _catalogItems
+        .where((it) => it['itemClass'] == 'CONSUMABLE')
+        .length;
 
     final filteredItems = _catalogItems.where((item) {
-      bool matchesCat = true;
-      if (_selectedCategory == 'Semua') {
-        matchesCat = true;
-      } else if (_selectedCategory == 'Peralatan Praktik') {
-        matchesCat = item['itemClass'] == 'PER_UNIT';
-      } else if (_selectedCategory == 'Bahan Praktik') {
-        matchesCat = item['itemClass'] == 'CONSUMABLE';
-      } else {
-        matchesCat = item['category'] == _selectedCategory;
-      }
+      final matchesTab = _selectedCatalogTab == 0
+          ? item['itemClass'] == 'PER_UNIT'
+          : item['itemClass'] == 'CONSUMABLE';
 
       final q = _catalogSearchQuery.toLowerCase();
-      final matchesSearch = q.isEmpty ||
+      final matchesSearch =
+          q.isEmpty ||
           (item['name'] as String).toLowerCase().contains(q) ||
-          (item['id'] as String).toLowerCase().contains(q);
-      return matchesCat && matchesSearch;
+          (item['category'] as String).toLowerCase().contains(q) ||
+          (item['specs'] as String).toLowerCase().contains(q);
+      return matchesTab && matchesSearch;
     }).toList();
 
     return SingleChildScrollView(
@@ -982,12 +984,167 @@ class _HomePageState extends State<HomePage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Search Box Mobile
+          // ─── DUA BUTTON KATEGORI UTAMA (BARANG PER UNIT & BARANG HABIS PAKAI) ───
+          Row(
+            children: [
+              // 1. Barang Per Unit
+              Expanded(
+                child: GestureDetector(
+                  onTap: () => setState(() => _selectedCatalogTab = 0),
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 180),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 12,
+                    ),
+                    decoration: BoxDecoration(
+                      color: _selectedCatalogTab == 0 ? _primaryBlue : Colors.white,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(
+                        color: _selectedCatalogTab == 0
+                            ? _primaryBlue
+                            : const Color(0xFFE2E8F0),
+                        width: 1.2,
+                      ),
+                      boxShadow: [
+                        BoxShadow(
+                          color: _selectedCatalogTab == 0
+                              ? _primaryBlue.withValues(alpha: 0.22)
+                              : Colors.black.withValues(alpha: 0.02),
+                          blurRadius: 8,
+                          offset: const Offset(0, 3),
+                        ),
+                      ],
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.devices_rounded,
+                          size: 22,
+                          color: _selectedCatalogTab == 0 ? Colors.white : _primaryBlue,
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                'Barang Per Unit',
+                                style: GoogleFonts.poppins(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.bold,
+                                  color: _selectedCatalogTab == 0 ? Colors.white : _textPrimary,
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              const SizedBox(height: 1),
+                              Text(
+                                'Wajib Kembali ($perUnitCount)',
+                                style: GoogleFonts.poppins(
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w500,
+                                  color: _selectedCatalogTab == 0
+                                      ? Colors.white.withValues(alpha: 0.85)
+                                      : _textSecondary,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+
+              // 2. Barang Habis Pakai
+              Expanded(
+                child: GestureDetector(
+                  onTap: () => setState(() => _selectedCatalogTab = 1),
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 180),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 12,
+                    ),
+                    decoration: BoxDecoration(
+                      color: _selectedCatalogTab == 1
+                          ? _primaryBlue
+                          : Colors.white,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(
+                        color: _selectedCatalogTab == 1
+                            ? _primaryBlue
+                            : const Color(0xFFE2E8F0),
+                        width: 1.2,
+                      ),
+                      boxShadow: [
+                        BoxShadow(
+                          color: _selectedCatalogTab == 1
+                              ? _primaryBlue.withValues(alpha: 0.22)
+                              : Colors.black.withValues(alpha: 0.02),
+                          blurRadius: 8,
+                          offset: const Offset(0, 3),
+                        ),
+                      ],
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.draw_outlined,
+                          size: 22,
+                          color: _selectedCatalogTab == 1
+                              ? Colors.white
+                              : _primaryBlue,
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                'Barang Habis Pakai',
+                                style: GoogleFonts.poppins(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.bold,
+                                  color: _selectedCatalogTab == 1 ? Colors.white : _textPrimary,
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              const SizedBox(height: 1),
+                              Text(
+                                'Tidak Kembali ($consumableCount)',
+                                style: GoogleFonts.poppins(
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w500,
+                                  color: _selectedCatalogTab == 1
+                                      ? Colors.white.withValues(alpha: 0.85)
+                                      : _textSecondary,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+
+          // Search Box
           Container(
-            height: 42,
+            height: 44,
             decoration: BoxDecoration(
               color: Colors.white,
-              borderRadius: BorderRadius.circular(10),
+              borderRadius: BorderRadius.circular(12),
               border: Border.all(color: _borderColor),
             ),
             child: TextField(
@@ -996,9 +1153,18 @@ class _HomePageState extends State<HomePage> {
               style: GoogleFonts.poppins(fontSize: 12.5, color: _textPrimary),
               textAlignVertical: TextAlignVertical.center,
               decoration: InputDecoration(
-                hintText: 'Cari alat praktik, no seri...',
-                hintStyle: GoogleFonts.poppins(fontSize: 12, color: const Color(0xFF94A3B8)),
-                prefixIcon: const Icon(Icons.search_rounded, size: 18, color: Color(0xFF94A3B8)),
+                hintText: _selectedCatalogTab == 0
+                    ? 'Cari model laptop, proyektor, kamera...'
+                    : 'Cari kabel LAN, timah solder, ATK, sensor...',
+                hintStyle: GoogleFonts.poppins(
+                  fontSize: 12,
+                  color: const Color(0xFF94A3B8),
+                ),
+                prefixIcon: const Icon(
+                  Icons.search_rounded,
+                  size: 20,
+                  color: Color(0xFF94A3B8),
+                ),
                 suffixIcon: _catalogSearchQuery.isNotEmpty
                     ? IconButton(
                         icon: const Icon(Icons.close_rounded, size: 16),
@@ -1014,44 +1180,9 @@ class _HomePageState extends State<HomePage> {
               ),
             ),
           ),
-          const SizedBox(height: 10),
-
-          // Category Chips Horizontal
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: categories.map((cat) {
-                final isSelected = _selectedCategory == cat;
-                return Padding(
-                  padding: const EdgeInsets.only(right: 6),
-                  child: FilterChip(
-                    label: Text(cat),
-                    selected: isSelected,
-                    onSelected: (val) => setState(() => _selectedCategory = cat),
-                    selectedColor: const Color(0xFFDBEAFE),
-                    checkmarkColor: _primaryBlue,
-                    labelStyle: GoogleFonts.poppins(
-                      fontSize: 11,
-                      fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
-                      color: isSelected ? _primaryBlue : const Color(0xFF475569),
-                    ),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(8),
-                      side: BorderSide(color: isSelected ? _primaryBlue : _borderColor),
-                    ),
-                  ),
-                );
-              }).toList(),
-            ),
-          ),
           const SizedBox(height: 14),
 
-          Text(
-            'Daftar Alat Praktik (${filteredItems.length} Tersedia)',
-            style: GoogleFonts.poppins(fontSize: 13.5, fontWeight: FontWeight.bold, color: _textPrimary),
-          ),
-          const SizedBox(height: 8),
-
+          // Daftar Barang
           ...filteredItems.map((item) => _buildCatalogItemCard(item)),
           const SizedBox(height: 20),
         ],
@@ -1061,129 +1192,138 @@ class _HomePageState extends State<HomePage> {
 
   Widget _buildCatalogItemCard(Map<String, dynamic> item) {
     final stock = item['stock'] as int;
-    final total = item['total'] as int;
     final isAvailable = stock > 0;
     final isPerUnit = item['itemClass'] == 'PER_UNIT';
 
     return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.all(12),
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(16),
         border: Border.all(color: _borderColor),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.02),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ],
       ),
-      child: Column(
+      child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Container(
-                width: 44,
-                height: 44,
-                decoration: BoxDecoration(
-                  color: isPerUnit ? const Color(0xFFF1F5F9) : const Color(0xFFFFFBEB),
-                  borderRadius: BorderRadius.circular(10),
+          // Kotak Icon Item
+          Container(
+            width: 54,
+            height: 54,
+            decoration: BoxDecoration(
+              color: _primaryBlue.withValues(alpha: 0.08),
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: Icon(
+              item['icon'] as IconData,
+              color: _primaryBlue,
+              size: 26,
+            ),
+          ),
+          const SizedBox(width: 14),
+
+          // Konten Tengah & Bawah
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  item['name'] as String,
+                  style: GoogleFonts.poppins(
+                    fontSize: 14,
+                    fontWeight: FontWeight.bold,
+                    color: _textPrimary,
+                  ),
                 ),
-                child: Icon(item['icon'] as IconData, color: isPerUnit ? _primaryBlue : const Color(0xFFD97706), size: 22),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                const SizedBox(height: 2),
+                Text(
+                  item['category'] as String,
+                  style: GoogleFonts.poppins(
+                    fontSize: 11.5,
+                    color: _textSecondary,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  item['specs'] as String,
+                  style: GoogleFonts.poppins(
+                    fontSize: 11.5,
+                    color: const Color(0xFF475569),
+                    height: 1.35,
+                  ),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                const SizedBox(height: 12),
+                Row(
                   children: [
-                    Text(
-                      item['name'] as String,
-                      style: GoogleFonts.poppins(fontSize: 13, fontWeight: FontWeight.bold, color: _textPrimary),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                    // Badge Ketersediaan Hijau
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 5,
+                      ),
+                      decoration: BoxDecoration(
+                        color: isAvailable
+                            ? const Color(0xFFDCFCE7).withValues(alpha: 0.7)
+                            : const Color(0xFFFEE2E2),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Text(
+                        isAvailable
+                            ? (isPerUnit
+                                  ? 'Tersedia: $stock unit'
+                                  : 'Stok: $stock pcs')
+                            : 'Habis',
+                        style: GoogleFonts.poppins(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.bold,
+                          color: isAvailable
+                              ? const Color(0xFF15803D)
+                              : const Color(0xFFB91C1C),
+                        ),
+                      ),
                     ),
-                    const SizedBox(height: 3),
-                    Row(
-                      children: [
-                        // Badge itemClass Backend (PER_UNIT vs CONSUMABLE)
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
-                          decoration: BoxDecoration(
-                            color: isPerUnit ? const Color(0xFFEFF6FF) : const Color(0xFFFEF3C7),
-                            borderRadius: BorderRadius.circular(4),
-                          ),
-                          child: Text(
-                            isPerUnit ? 'Unit Fisik' : 'Bahan Praktik',
-                            style: GoogleFonts.poppins(
-                              fontSize: 9,
-                              fontWeight: FontWeight.bold,
-                              color: isPerUnit ? _primaryBlue : const Color(0xFFB45309),
-                            ),
+                    const SizedBox(width: 10),
+
+                    // Tombol Pilih: Masukkan ke Keranjang dan Alihkan ke Tab Keranjang
+                    SizedBox(
+                      height: 34,
+                      child: ElevatedButton.icon(
+                        onPressed: isAvailable
+                            ? () => _showAddToCartSheet(item)
+                            : null,
+                        icon: const Icon(Icons.add_shopping_cart_rounded, size: 15),
+                        label: Text(
+                          'Pilih',
+                          style: GoogleFonts.poppins(
+                            fontSize: 12,
+                            fontWeight: FontWeight.bold,
+                            color: Colors.white,
                           ),
                         ),
-                        const SizedBox(width: 5),
-                        Text(
-                          '${item['id']} • ${item['category']}',
-                          style: GoogleFonts.poppins(fontSize: 10, color: _textSecondary),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: _primaryBlue,
+                          foregroundColor: Colors.white,
+                          elevation: 0,
+                          padding: const EdgeInsets.symmetric(horizontal: 14),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(8),
+                          ),
                         ),
-                      ],
+                      ),
                     ),
                   ],
                 ),
-              ),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                decoration: BoxDecoration(
-                  color: isAvailable ? const Color(0xFFDCFCE7) : const Color(0xFFFEE2E2),
-                  borderRadius: BorderRadius.circular(4),
-                ),
-                child: Text(
-                  isAvailable ? (isPerUnit ? '$stock/$total Unit' : 'Sisa $stock Pcs') : 'Habis',
-                  style: GoogleFonts.poppins(
-                    fontSize: 9.5,
-                    fontWeight: FontWeight.bold,
-                    color: isAvailable ? const Color(0xFF15803D) : const Color(0xFFB91C1C),
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          Text(
-            item['specs'] as String,
-            style: GoogleFonts.poppins(fontSize: 11, color: const Color(0xFF475569)),
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-          ),
-          const SizedBox(height: 6),
-          Row(
-            children: [
-              const Icon(Icons.location_on_outlined, size: 12, color: Color(0xFF94A3B8)),
-              const SizedBox(width: 4),
-              Expanded(
-                child: Text(
-                  item['location'] as String,
-                  style: GoogleFonts.poppins(fontSize: 10, color: _textSecondary),
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-              SizedBox(
-                height: 28,
-                child: ElevatedButton(
-                  onPressed: isAvailable ? () => _showBorrowBottomSheet(item) : null,
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: _primaryBlue,
-                    foregroundColor: Colors.white,
-                    elevation: 0,
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                  ),
-                  child: Text(
-                    isAvailable ? (isPerUnit ? '+ Pinjam Unit' : '+ Ambil Bahan') : 'Dipakai',
-                    style: GoogleFonts.poppins(fontSize: 10.5, fontWeight: FontWeight.bold),
-                  ),
-                ),
-              ),
-            ],
+              ],
+            ),
           ),
         ],
       ),
@@ -1191,1236 +1331,724 @@ class _HomePageState extends State<HomePage> {
   }
 
   // ═══════════════════════════════════════════════════════════════════════════
-  // TAB 2: TIKET DIGITAL SERAH TERIMA LOKET (SINKRON STATUS BACKEND)
+  // TAB 2: KERANJANG
+  // Item dicentang -> tombol "Ajukan" -> Detail Peminjaman -> Verifikasi Wajah
   // ═══════════════════════════════════════════════════════════════════════════
-  Widget _buildTicketTab() {
-    if (!_hasActiveLoan) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              const Icon(Icons.confirmation_number_outlined, size: 60, color: Color(0xFFCBD5E1)),
-              const SizedBox(height: 12),
-              Text('Tidak Ada Tiket Aktif', style: GoogleFonts.poppins(fontSize: 15, fontWeight: FontWeight.bold)),
-              const SizedBox(height: 6),
-              Text('Pilih barang di menu Katalog untuk mengajukan peminjaman baru.', style: GoogleFonts.poppins(color: Colors.grey, fontSize: 12), textAlign: TextAlign.center),
-              const SizedBox(height: 16),
-              ElevatedButton(
-                onPressed: () => setState(() => _currentTabIndex = 1),
-                style: ElevatedButton.styleFrom(backgroundColor: _primaryBlue),
-                child: Text('Buka Katalog Alat', style: GoogleFonts.poppins(color: Colors.white, fontWeight: FontWeight.bold)),
-              ),
-            ],
-          ),
-        ),
-      );
-    }
+  Widget _buildCartTab() {
+    return AnimatedBuilder(
+      animation: CartService.instance,
+      builder: (context, _) {
+        final cart = CartService.instance;
+        final cartItems = cart.items;
 
-    return SingleChildScrollView(
-      physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        if (cartItems.isEmpty) {
+          return Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  const Icon(
+                    Icons.shopping_cart_outlined,
+                    size: 64,
+                    color: Color(0xFFCBD5E1),
+                  ),
+                  const SizedBox(height: 14),
+                  Text(
+                    'Keranjang masih kosong',
+                    style: GoogleFonts.poppins(
+                      fontSize: 15,
+                      fontWeight: FontWeight.bold,
+                      color: _textPrimary,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Tambahkan barang dari Katalog terlebih dahulu.',
+                    style: GoogleFonts.poppins(
+                      color: _textSecondary,
+                      fontSize: 12,
+                    ),
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 18),
+                  OutlinedButton(
+                    onPressed: () => setState(() => _currentTabIndex = 1),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: _primaryBlue,
+                      side: const BorderSide(color: _primaryBlue),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 20,
+                        vertical: 10,
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                    ),
+                    child: Text(
+                      'Lihat Katalog',
+                      style: GoogleFonts.poppins(
+                        fontWeight: FontWeight.w600,
+                        fontSize: 12.5,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        }
+
+        return Column(
+          children: [
+            // Baris header: Pilih semua + Hapus
+            Container(
+              color: Colors.white,
+              padding: const EdgeInsets.fromLTRB(4, 2, 12, 2),
+              child: Row(
+                children: [
+                  Checkbox(
+                    value: cart.isAllSelected,
+                    activeColor: _primaryBlue,
+                    onChanged: (v) => cart.selectAll(v ?? false),
+                  ),
+                  Text(
+                    'Pilih Semua (${cartItems.length})',
+                    style: GoogleFonts.poppins(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w500,
+                      color: _textPrimary,
+                    ),
+                  ),
+                  const Spacer(),
+                  if (cart.selectedItemCount > 0)
+                    TextButton(
+                      onPressed: () => _confirmRemoveSelected(),
+                      child: Text(
+                        'Hapus',
+                        style: GoogleFonts.poppins(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                          color: const Color(0xFFDC2626),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            const Divider(height: 1, color: _borderColor),
+
+            // Daftar item
+            Expanded(
+              child: ListView.separated(
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                itemCount: cartItems.length,
+                separatorBuilder: (context, index) =>
+                    const SizedBox(height: 8),
+                itemBuilder: (context, i) =>
+                    _buildCartItemRow(cartItems[i]),
+              ),
+            ),
+
+            // Bar checkout bawah
+            Container(
+              padding: const EdgeInsets.fromLTRB(16, 10, 12, 10),
+              decoration: const BoxDecoration(
+                color: Colors.white,
+                border: Border(top: BorderSide(color: _borderColor)),
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          '${cart.selectedItemCount} jenis barang dipilih',
+                          style: GoogleFonts.poppins(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                            color: _textPrimary,
+                          ),
+                        ),
+                        Text(
+                          '${cart.selectedPerUnitCount} unit • ${cart.selectedConsumableCount} pcs',
+                          style: GoogleFonts.poppins(
+                            fontSize: 11,
+                            color: _textSecondary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  SizedBox(
+                    height: 42,
+                    child: ElevatedButton(
+                      onPressed: cart.selectedItemCount == 0
+                          ? null
+                          : _checkoutSelectedCart,
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: _primaryBlue,
+                        foregroundColor: Colors.white,
+                        disabledBackgroundColor: const Color(0xFFCBD5E1),
+                        elevation: 0,
+                        padding: const EdgeInsets.symmetric(horizontal: 22),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                      ),
+                      child: Text(
+                        'Ajukan (${cart.selectedItemCount})',
+                        style: GoogleFonts.poppins(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 13,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _buildCartItemRow(CartItem item) {
+    final cart = CartService.instance;
+    return Container(
+      color: Colors.white,
+      padding: const EdgeInsets.fromLTRB(4, 10, 12, 10),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          // Selector Simulasi Lifecycle Status Backend
+          Checkbox(
+            value: item.isSelected,
+            activeColor: _primaryBlue,
+            onChanged: (_) => cart.toggleSelection(item.id),
+          ),
           Container(
-            padding: const EdgeInsets.all(8),
-            margin: const EdgeInsets.only(bottom: 14),
+            width: 56,
+            height: 56,
             decoration: BoxDecoration(
               color: const Color(0xFFF1F5F9),
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: _borderColor),
+              borderRadius: BorderRadius.circular(8),
             ),
+            child: Icon(item.icon, color: _primaryBlue, size: 26),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  children: [
-                    const Icon(Icons.tune_rounded, size: 14, color: _primaryBlue),
-                    const SizedBox(width: 6),
-                    Text(
-                      'Pilihan Status Peminjaman:',
-                      style: GoogleFonts.poppins(fontSize: 10.5, fontWeight: FontWeight.bold, color: _textPrimary),
-                    ),
-                  ],
+                Text(
+                  item.name,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: GoogleFonts.poppins(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: _textPrimary,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  '${item.isPerUnit ? 'Barang Per Unit' : 'Barang Habis Pakai'} • Stok ${item.maxStock}',
+                  style: GoogleFonts.poppins(
+                    fontSize: 11,
+                    color: _textSecondary,
+                  ),
                 ),
                 const SizedBox(height: 8),
                 Row(
                   children: [
-                    _buildStatusChip('APPROVED', 'Siap di Loket', const Color(0xFF16A34A)),
-                    const SizedBox(width: 6),
-                    _buildStatusChip('HANDED_OVER', 'Sedang Dipinjam', _primaryBlue),
-                    const SizedBox(width: 6),
-                    _buildStatusChip('WAITING_APPROVAL', 'Menunggu', const Color(0xFFD97706)),
+                    _buildQtyStepper(item),
+                    const Spacer(),
+                    InkWell(
+                      onTap: () => cart.removeItem(item.id),
+                      child: const Padding(
+                        padding: EdgeInsets.all(4),
+                        child: Icon(
+                          Icons.delete_outline_rounded,
+                          size: 20,
+                          color: Color(0xFF94A3B8),
+                        ),
+                      ),
+                    ),
                   ],
                 ),
               ],
             ),
           ),
-
-          // Kartu Tiket
-          Container(
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: _borderColor),
-              boxShadow: [
-                BoxShadow(color: Colors.black.withValues(alpha: 0.04), blurRadius: 10, offset: const Offset(0, 3)),
-              ],
-            ),
-            child: Column(
-              children: [
-                // Header Tiket
-                Container(
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      colors: _currentLoanStatus == 'APPROVED'
-                          ? const [_primaryBlue, _deepNavy]
-                          : (_currentLoanStatus == 'HANDED_OVER' ? const [Color(0xFF1E3A8A), Color(0xFF0F172A)] : const [Color(0xFFB45309), Color(0xFF78350F)]),
-                    ),
-                    borderRadius: const BorderRadius.only(topLeft: Radius.circular(16), topRight: Radius.circular(16)),
-                  ),
-                  child: Row(
-                    children: [
-                      Image.asset('assets/images/logo.png', width: 28, height: 28),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              _currentLoanStatus == 'APPROVED'
-                                  ? 'TIKET SERAH TERIMA LOKET'
-                                  : (_currentLoanStatus == 'HANDED_OVER' ? 'TIKET PEMINJAMAN AKTIF' : 'STATUS PENGAJUAN PINJAM'),
-                              style: GoogleFonts.poppins(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12),
-                            ),
-                            Text('SMK Muhammadiyah Kramat', style: GoogleFonts.poppins(color: const Color(0xFFBFDBFE), fontSize: 9.5)),
-                          ],
-                        ),
-                      ),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-                        decoration: BoxDecoration(
-                          color: _currentLoanStatus == 'APPROVED'
-                              ? const Color(0xFF16A34A)
-                              : (_currentLoanStatus == 'HANDED_OVER' ? _primaryBlue : const Color(0xFFEA580C)),
-                          borderRadius: BorderRadius.circular(6),
-                        ),
-                        child: Text(
-                          _currentLoanStatus == 'APPROVED'
-                              ? 'DISETUJUI'
-                              : (_currentLoanStatus == 'HANDED_OVER' ? 'AKTIF DIPINJAM' : 'MENUNGGU'),
-                          style: GoogleFonts.poppins(color: Colors.white, fontSize: 9.5, fontWeight: FontWeight.bold),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-
-                // Isi Tiket
-                Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    children: [
-                      // Banner Peringatan Sesuai Status Backend
-                      if (_currentLoanStatus == 'APPROVED') ...[
-                        Container(
-                          width: double.infinity,
-                          padding: const EdgeInsets.all(10),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFFFFBEB),
-                            borderRadius: BorderRadius.circular(10),
-                            border: Border.all(color: const Color(0xFFFDE68A)),
-                          ),
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const Icon(Icons.alarm_on_rounded, size: 18, color: Color(0xFFD97706)),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: Text(
-                                  'Batas Waktu Pengambilan:\nAmbil alat di Gudang Sarpras sebelum pukul ${_activeLoan['noShowDeadline']} (maksimal 30 menit dari jadwal). Tiket akan hangus otomatis jika tidak diambil tepat waktu.',
-                                  style: GoogleFonts.poppins(fontSize: 10, color: const Color(0xFF92400E), height: 1.35, fontWeight: FontWeight.w500),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: 14),
-
-                        // Kotak QR Code Loket
-                        Container(
-                          padding: const EdgeInsets.all(12),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFF8FAFC),
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(color: _borderColor),
-                          ),
-                          child: Column(
-                            children: [
-                              const Icon(Icons.qr_code_2_rounded, size: 130, color: _textPrimary),
-                              const SizedBox(height: 4),
-                              Text(
-                                _activeLoan['ticketCode'] as String,
-                                style: GoogleFonts.poppins(fontSize: 15, fontWeight: FontWeight.bold, letterSpacing: 1.2, color: _deepNavy),
-                              ),
-                              Text(
-                                'Tunjukkan QR ini ke Petugas Loket Sarpras',
-                                style: GoogleFonts.poppins(fontSize: 10, color: _textSecondary),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ] else if (_currentLoanStatus == 'HANDED_OVER') ...[
-                        Container(
-                          width: double.infinity,
-                          padding: const EdgeInsets.all(12),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFEFF6FF),
-                            borderRadius: BorderRadius.circular(10),
-                            border: Border.all(color: const Color(0xFFBFDBFE)),
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                children: [
-                                  const Icon(Icons.check_circle_rounded, size: 18, color: _primaryBlue),
-                                  const SizedBox(width: 8),
-                                  Text(
-                                    'Barang Fisik Telah Diserahkan',
-                                    style: GoogleFonts.poppins(fontSize: 12, fontWeight: FontWeight.bold, color: _primaryBlue),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 4),
-                              Text(
-                                'Unit fisik ${_activeLoan['assignedUnitId']} telah diserahkan oleh ${_activeLoan['officer']}. Harap jaga kondisi barang tetap utuh.',
-                                style: GoogleFonts.poppins(fontSize: 10.5, color: const Color(0xFF1E3A8A)),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                        Container(
-                          width: double.infinity,
-                          padding: const EdgeInsets.all(12),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFFFF7ED),
-                            borderRadius: BorderRadius.circular(10),
-                            border: Border.all(color: const Color(0xFFFED7AA)),
-                          ),
-                          child: Row(
-                            children: [
-                              const Icon(Icons.schedule_rounded, size: 20, color: Color(0xFFEA580C)),
-                              const SizedBox(width: 10),
-                              Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text('Batas Pengembalian Loket:', style: GoogleFonts.poppins(fontSize: 10, color: const Color(0xFF9A3412))),
-                                  Text('${_activeLoan['dueDate']} (Hari Ini)', style: GoogleFonts.poppins(fontSize: 13, fontWeight: FontWeight.bold, color: const Color(0xFFEA580C))),
-                                ],
-                              ),
-                            ],
-                          ),
-                        ),
-                      ] else ...[
-                        Container(
-                          width: double.infinity,
-                          padding: const EdgeInsets.all(12),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFFFFBEB),
-                            borderRadius: BorderRadius.circular(10),
-                            border: Border.all(color: const Color(0xFFFDE68A)),
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                children: [
-                                  const Icon(Icons.hourglass_top_rounded, size: 18, color: Color(0xFFD97706)),
-                                  const SizedBox(width: 8),
-                                  Text(
-                                    'Menunggu Persetujuan Sapras',
-                                    style: GoogleFonts.poppins(fontSize: 12, fontWeight: FontWeight.bold, color: const Color(0xFFB45309)),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 4),
-                              Text(
-                                'Permohonan Anda sedang dalam antrean persetujuan petugas Sarpras. Harap menunggu maksimal 2 jam sejak diajukan.',
-                                style: GoogleFonts.poppins(fontSize: 10.5, color: const Color(0xFF92400E)),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-
-                      const SizedBox(height: 14),
-
-                      // Rincian Data Tiket
-                      _buildTicketDetailRow('No. Permohonan', _activeLoan['requestId'] as String),
-                      _buildTicketDetailRow('Nama Peminjam', _currentUser.name),
-                      _buildTicketDetailRow('NIS / Kelas', '${_currentUser.identifier} • $_studentClass'),
-                      _buildTicketDetailRow('Alat Praktik', '${_activeLoan['itemName']} • ${_activeLoan['itemClass'] == 'PER_UNIT' ? 'Peralatan' : 'Bahan Praktik'}'),
-                      _buildTicketDetailRow('Kode Unit Barang', '${_activeLoan['assignedUnitId']} (Kondisi Baik)'),
-                      _buildTicketDetailRow('Loket Pengambilan', _activeLoan['pickupLocation'] as String),
-                      _buildTicketDetailRow('Guru Pembimbing', _activeLoan['teacher'] as String),
-                      _buildTicketDetailRow('Keperluan Praktik', _activeLoan['purpose'] as String),
-                      _buildTicketDetailRow('Verifikasi Siswa', 'Wajah Terverifikasi'),
-
-                      const SizedBox(height: 16),
-
-                      // Tombol Aksi
-                      if (_currentLoanStatus == 'APPROVED') ...[
-                        SizedBox(
-                          width: double.infinity,
-                          child: OutlinedButton(
-                            onPressed: _showCancelLoanDialog,
-                            style: OutlinedButton.styleFrom(
-                              foregroundColor: const Color(0xFFDC2626),
-                              side: const BorderSide(color: Color(0xFFFCA5A5)),
-                              padding: const EdgeInsets.symmetric(vertical: 10),
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                            ),
-                            child: Text(
-                              'Batalkan Permohonan',
-                              style: GoogleFonts.poppins(fontSize: 11.5, fontWeight: FontWeight.bold),
-                            ),
-                          ),
-                        ),
-                      ] else if (_currentLoanStatus == 'HANDED_OVER') ...[
-                        SizedBox(
-                          width: double.infinity,
-                          child: ElevatedButton.icon(
-                            onPressed: _showReturnInspectionDialog,
-                            icon: const Icon(Icons.assignment_turned_in_rounded, size: 16),
-                            label: Text('Panduan & Checklist Pengembalian', style: GoogleFonts.poppins(fontSize: 11.5, fontWeight: FontWeight.bold)),
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: _primaryBlue,
-                              foregroundColor: Colors.white,
-                              padding: const EdgeInsets.symmetric(vertical: 10),
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                            ),
-                          ),
-                        ),
-                      ] else ...[
-                        SizedBox(
-                          width: double.infinity,
-                          child: OutlinedButton(
-                            onPressed: _showCancelLoanDialog,
-                            style: OutlinedButton.styleFrom(
-                              foregroundColor: const Color(0xFFDC2626),
-                              side: const BorderSide(color: Color(0xFFFCA5A5)),
-                              padding: const EdgeInsets.symmetric(vertical: 10),
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                            ),
-                            child: Text(
-                              'Batalkan Permohonan Pinjam',
-                              style: GoogleFonts.poppins(fontSize: 11.5, fontWeight: FontWeight.bold),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 20),
         ],
       ),
     );
   }
 
-  Widget _buildStatusChip(String statusCode, String label, Color color) {
-    final isSelected = _currentLoanStatus == statusCode;
-    return Expanded(
-      child: InkWell(
-        onTap: () => setState(() => _currentLoanStatus = statusCode),
-        borderRadius: BorderRadius.circular(8),
-        child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 6),
-          decoration: BoxDecoration(
-            color: isSelected ? color : Colors.white,
-            borderRadius: BorderRadius.circular(8),
-            border: Border.all(color: isSelected ? color : _borderColor),
-          ),
-          alignment: Alignment.center,
-          child: Text(
-            label,
-            style: GoogleFonts.poppins(
-              fontSize: 10,
-              fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
-              color: isSelected ? Colors.white : const Color(0xFF475569),
+  Widget _buildQtyStepper(CartItem item) {
+    final cart = CartService.instance;
+    Widget btn(IconData icon, VoidCallback? onTap) => InkWell(
+          onTap: onTap,
+          child: SizedBox(
+            width: 28,
+            height: 28,
+            child: Icon(
+              icon,
+              size: 15,
+              color: onTap == null
+                  ? const Color(0xFFCBD5E1)
+                  : const Color(0xFF475569),
             ),
-            textAlign: TextAlign.center,
           ),
-        ),
-      ),
-    );
-  }
+        );
 
-  Widget _buildTicketDetailRow(String label, String value) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 3.5),
+    return Container(
+      decoration: BoxDecoration(
+        border: Border.all(color: _borderColor),
+        borderRadius: BorderRadius.circular(6),
+      ),
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
         children: [
-          SizedBox(width: 125, child: Text(label, style: GoogleFonts.poppins(fontSize: 11, color: _textSecondary))),
-          const Text(': ', style: TextStyle(color: Color(0xFFCBD5E1))),
-          Expanded(
-            child: Text(value, style: GoogleFonts.poppins(fontSize: 11.5, fontWeight: FontWeight.w600, color: _textPrimary)),
+          btn(
+            Icons.remove,
+            item.quantity > 1
+                ? () => cart.updateQuantity(item.id, item.quantity - 1)
+                : null,
+          ),
+          Container(
+            width: 36,
+            height: 28,
+            alignment: Alignment.center,
+            decoration: const BoxDecoration(
+              border: Border.symmetric(
+                vertical: BorderSide(color: _borderColor),
+              ),
+            ),
+            child: Text(
+              '${item.quantity}',
+              style: GoogleFonts.poppins(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w600,
+                color: _textPrimary,
+              ),
+            ),
+          ),
+          btn(
+            Icons.add,
+            item.quantity < item.maxStock
+                ? () => cart.updateQuantity(item.id, item.quantity + 1)
+                : null,
           ),
         ],
       ),
     );
   }
 
-  // ═══════════════════════════════════════════════════════════════════════════
-  // MODAL BOTTOM SHEET: UBAH FOTO PROFIL
-  // ═══════════════════════════════════════════════════════════════════════════
-  void _showEditPhotoBottomSheet() {
-    showModalBottomSheet(
+  void _confirmRemoveSelected() {
+    final count = CartService.instance.selectedItemCount;
+    showDialog(
       context: context,
-      backgroundColor: Colors.transparent,
-      builder: (ctx) => Container(
-        padding: const EdgeInsets.all(20),
-        decoration: const BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.only(topLeft: Radius.circular(20), topRight: Radius.circular(20)),
+      builder: (ctx) => AlertDialog(
+        title: Text(
+          'Hapus barang?',
+          style: GoogleFonts.poppins(fontSize: 15, fontWeight: FontWeight.bold),
         ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Center(
-              child: Container(width: 36, height: 4, decoration: BoxDecoration(color: const Color(0xFFCBD5E1), borderRadius: BorderRadius.circular(2))),
-            ),
-            const SizedBox(height: 14),
-            Text('Ubah Foto Profil', style: GoogleFonts.poppins(fontSize: 14, fontWeight: FontWeight.bold, color: _textPrimary)),
-            const SizedBox(height: 4),
-            Text('Pilih foto profil yang ingin Anda gunakan untuk akun ini.', style: GoogleFonts.poppins(fontSize: 11, color: _textSecondary)),
-            const SizedBox(height: 16),
-
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: Container(
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(color: const Color(0xFFEFF6FF), borderRadius: BorderRadius.circular(8)),
-                child: const Icon(Icons.camera_alt_outlined, color: _primaryBlue),
-              ),
-              title: Text('Ambil Foto Kamera', style: GoogleFonts.poppins(fontSize: 12.5, fontWeight: FontWeight.w600)),
-              subtitle: Text('Gunakan kamera ponsel untuk mengambil foto langsung', style: GoogleFonts.poppins(fontSize: 10.5, color: _textSecondary)),
-              onTap: () {
-                Navigator.pop(ctx);
-                setState(() {
-                  _customProfilePhoto = 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80';
-                });
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text('Foto profil berhasil diperbarui dari kamera!', style: GoogleFonts.poppins()), backgroundColor: const Color(0xFF16A34A)),
-                );
-              },
-            ),
-            const Divider(height: 1),
-
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: Container(
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(color: const Color(0xFFEFF6FF), borderRadius: BorderRadius.circular(8)),
-                child: const Icon(Icons.photo_library_outlined, color: _primaryBlue),
-              ),
-              title: Text('Pilih dari Galeri', style: GoogleFonts.poppins(fontSize: 12.5, fontWeight: FontWeight.w600)),
-              subtitle: Text('Unggah foto yang tersimpan di memori perangkat', style: GoogleFonts.poppins(fontSize: 10.5, color: _textSecondary)),
-              onTap: () {
-                Navigator.pop(ctx);
-                setState(() {
-                  _customProfilePhoto = 'https://images.unsplash.com/photo-1539571696357-5a69c17a67c6?w=150&auto=format&fit=crop&q=80';
-                });
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text('Foto profil berhasil dipilih dari galeri!', style: GoogleFonts.poppins()), backgroundColor: const Color(0xFF16A34A)),
-                );
-              },
-            ),
-            const Divider(height: 1),
-
-            if (_customProfilePhoto != null) ...[
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: Container(
-                  padding: const EdgeInsets.all(8),
-                  decoration: BoxDecoration(color: const Color(0xFFFEF2F2), borderRadius: BorderRadius.circular(8)),
-                  child: const Icon(Icons.delete_outline_rounded, color: Color(0xFFDC2626)),
-                ),
-                title: Text('Hapus Foto (Gunakan Inisial)', style: GoogleFonts.poppins(fontSize: 12.5, fontWeight: FontWeight.w600, color: const Color(0xFFDC2626))),
-                subtitle: Text('Kembali ke tampilan inisial nama default', style: GoogleFonts.poppins(fontSize: 10.5, color: _textSecondary)),
-                onTap: () {
-                  Navigator.pop(ctx);
-                  setState(() {
-                    _customProfilePhoto = null;
-                  });
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text('Foto profil dihapus, kembali ke inisial.', style: GoogleFonts.poppins())),
-                  );
-                },
-              ),
-            ],
-            const SizedBox(height: 10),
-          ],
+        content: Text(
+          '$count barang yang dipilih akan dihapus dari keranjang.',
+          style: GoogleFonts.poppins(fontSize: 12.5),
         ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: Text(
+              'Batal',
+              style: GoogleFonts.poppins(color: _textSecondary),
+            ),
+          ),
+          TextButton(
+            onPressed: () {
+              CartService.instance.removeSelected();
+              Navigator.pop(ctx);
+            },
+            child: Text(
+              'Hapus',
+              style: GoogleFonts.poppins(
+                color: const Color(0xFFDC2626),
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
 
+  Future<void> _checkoutSelectedCart() async {
+    final selected = CartService.instance.selectedItems;
+    if (selected.isEmpty) return;
+
+    final messenger = ScaffoldMessenger.of(context);
+    final result = await Navigator.push<dynamic>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => BorrowingFormPage(
+          user: _currentUser,
+          cartItems: selected,
+        ),
+      ),
+    );
+
+    if (!mounted) return;
+    if (result is Map<String, dynamic> && result['status'] == 'submitted') {
+      // Hanya barang yang diajukan yang dikeluarkan dari keranjang
+      CartService.instance.removeSelected();
+      setState(() {
+        _hasActiveLoan = true;
+        _currentLoanStatus = 'WAITING_APPROVAL';
+        _activeLoan = result;
+        _currentTabIndex = 3;
+      });
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            'Pengajuan ${result['ticketCode']} terkirim. Menunggu persetujuan Sarpras.',
+            style: GoogleFonts.poppins(fontSize: 12),
+          ),
+          backgroundColor: _primaryBlue,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    }
+  }
+
+
   // ═══════════════════════════════════════════════════════════════════════════
-  // TAB 3: PROFIL SISWA & PENGATURAN AKUN (FOKUS: NAMA, KELAS, NIS/NUPTK, FOTO)
+  // TAB 3: RIWAYAT / DAFTAR PEMINJAMAN SAYA (SESUAI PETA FLOW MOBILE)
   // ═══════════════════════════════════════════════════════════════════════════
-  Widget _buildProfileTab() {
-    final idLabel = _currentUser.role == 'Siswa' ? 'Nomor Induk Siswa (NIS)' : 'NUPTK';
+  Widget _buildHistoryTab() {
+    final List<Map<String, dynamic>> historyList = [
+      if (_hasActiveLoan)
+        {
+          'id': (_activeLoan['ticketCode'] ?? _activeLoan['requestId'] ?? 'REQ-AKTIF').toString(),
+          'item': (_activeLoan['itemName'] ?? 'Peminjaman Aktif').toString(),
+          'category': (_activeLoan['category'] ?? 'Peralatan Praktikum').toString(),
+          'date': '${_activeLoan['borrowDate'] ?? '-'} - ${_activeLoan['dueDate'] ?? '-'}',
+          'status': _currentLoanStatus,
+          'statusLabel': _currentLoanStatus == 'WAITING_APPROVAL'
+              ? 'Menunggu Persetujuan'
+              : _currentLoanStatus == 'APPROVED'
+                  ? 'Disetujui'
+                  : _currentLoanStatus == 'HANDED_OVER'
+                      ? 'Sedang Dipinjam'
+                      : 'Selesai',
+          'statusColor': _currentLoanStatus == 'WAITING_APPROVAL'
+              ? const Color(0xFFB45309)
+              : _currentLoanStatus == 'APPROVED'
+                  ? _primaryBlue
+                  : const Color(0xFF15803D),
+          'statusBg': _currentLoanStatus == 'WAITING_APPROVAL'
+              ? const Color(0xFFFEF3C7)
+              : _currentLoanStatus == 'APPROVED'
+                  ? const Color(0xFFEFF6FF)
+                  : const Color(0xFFDCFCE7),
+          'purpose': (_activeLoan['purpose'] ?? '-').toString(),
+          'note': _currentLoanStatus == 'WAITING_APPROVAL'
+              ? 'Menunggu persetujuan petugas Sarpras'
+              : _currentLoanStatus == 'APPROVED'
+                  ? 'Silakan ambil barang di loket Sarpras'
+                  : 'Unit fisik: ${_activeLoan['assignedUnitId'] ?? '-'}',
+          'isActive': true,
+        },
+      {
+        'id': 'REQ-20261110-004',
+        'item': '1 unit Laptop ASUS VivoBook + 10 pcs Konektor RJ45',
+        'category': 'Lab RPL 1',
+        'date': '10 Nov 2026',
+        'status': 'HANDED_OVER',
+        'statusLabel': 'Sedang Dipinjam',
+        'statusColor': const Color(0xFF0369A1),
+        'statusBg': const Color(0xFFE0F2FE),
+        'purpose': 'Praktikum Jaringan Komputer',
+        'note': 'Diserahkan oleh Sarpras (Unit: INV-NB-109)',
+        'isActive': false,
+      },
+      {
+        'id': 'REQ-20261102-008',
+        'item': '1 unit Proyektor Epson EB-E500',
+        'category': 'Multimedia',
+        'date': '02 Nov 2026',
+        'status': 'COMPLETED',
+        'statusLabel': 'Selesai Dikembalikan',
+        'statusColor': const Color(0xFF15803D),
+        'statusBg': const Color(0xFFDCFCE7),
+        'purpose': 'Presentasi Tugas Akhir',
+        'note': 'Kondisi inspeksi akhir: LAYAK_PAKAI',
+        'isActive': false,
+      },
+      {
+        'id': 'REQ-20261028-011',
+        'item': '1 unit Solder Listrik 40W',
+        'category': 'Elektronika',
+        'date': '28 Okt 2026',
+        'status': 'COMPLETED',
+        'statusLabel': 'Selesai Dikembalikan',
+        'statusColor': const Color(0xFF15803D),
+        'statusBg': const Color(0xFFDCFCE7),
+        'purpose': 'Praktikum Perakitan PCB',
+        'note': 'Dikembalikan tepat waktu',
+        'isActive': false,
+      },
+    ];
+
+    final filtered = historyList.where((h) {
+      if (_historyStatusFilter == 'Menunggu') return h['status'] == 'WAITING_APPROVAL';
+      if (_historyStatusFilter == 'Disetujui') return h['status'] == 'APPROVED';
+      if (_historyStatusFilter == 'Dipinjam') return h['status'] == 'HANDED_OVER';
+      if (_historyStatusFilter == 'Selesai') return h['status'] == 'COMPLETED';
+      return true;
+    }).toList();
 
     return SingleChildScrollView(
       physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.all(16),
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // 1. Kartu Utama Profil & Foto
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: _borderColor),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.03),
-                  blurRadius: 12,
-                  offset: const Offset(0, 4),
-                ),
+          Text(
+            'Daftar Peminjaman',
+            style: GoogleFonts.poppins(
+              fontSize: 16,
+              fontWeight: FontWeight.bold,
+              color: _textPrimary,
+            ),
+          ),
+          const SizedBox(height: 10),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                _buildStatusFilterChip('Semua'),
+                const SizedBox(width: 8),
+                _buildStatusFilterChip('Menunggu'),
+                const SizedBox(width: 8),
+                _buildStatusFilterChip('Disetujui'),
+                const SizedBox(width: 8),
+                _buildStatusFilterChip('Dipinjam'),
+                const SizedBox(width: 8),
+                _buildStatusFilterChip('Selesai'),
               ],
             ),
-            child: Column(
-              children: [
-                // Avatar dengan tombol edit foto kamera melayang
-                Stack(
-                  alignment: Alignment.bottomRight,
-                  children: [
-                    Container(
-                      width: 96,
-                      height: 96,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        gradient: _customProfilePhoto == null
-                            ? const LinearGradient(
-                                colors: [_primaryBlue, Color(0xFF1D4ED8)],
-                                begin: Alignment.topLeft,
-                                end: Alignment.bottomRight,
-                              )
-                            : null,
-                        image: _customProfilePhoto != null
-                            ? DecorationImage(
-                                image: NetworkImage(_customProfilePhoto!),
-                                fit: BoxFit.cover,
-                              )
-                            : null,
-                        border: Border.all(color: const Color(0xFFDBEAFE), width: 3),
-                        boxShadow: [
-                          BoxShadow(
-                            color: _primaryBlue.withValues(alpha: 0.2),
-                            blurRadius: 10,
-                            offset: const Offset(0, 4),
-                          ),
-                        ],
-                      ),
-                      alignment: Alignment.center,
-                      child: _customProfilePhoto == null
-                          ? Text(
-                              _currentUser.initials,
-                              style: GoogleFonts.poppins(
-                                color: Colors.white,
-                                fontSize: 32,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            )
-                          : null,
+          ),
+          const SizedBox(height: 16),
+          if (filtered.isEmpty)
+            Center(
+              child: Padding(
+                padding: const EdgeInsets.all(32),
+                child: Text(
+                  'Belum ada data peminjaman pada status ini.',
+                  style: GoogleFonts.poppins(
+                    fontSize: 12.5,
+                    color: _textSecondary,
+                  ),
+                ),
+              ),
+            )
+          else
+            ListView.separated(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              itemCount: filtered.length,
+              separatorBuilder: (context, index) => const SizedBox(height: 12),
+              itemBuilder: (context, i) {
+                final item = filtered[i];
+                return InkWell(
+                  onTap: () => _showBorrowingDetailSheet(item),
+                  borderRadius: BorderRadius.circular(14),
+                  child: Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: _borderColor),
                     ),
-                    // Tombol Edit Kamera Melayang
-                    InkWell(
-                      onTap: _showEditPhotoBottomSheet,
-                      borderRadius: BorderRadius.circular(20),
-                      child: Container(
-                        padding: const EdgeInsets.all(7),
-                        decoration: BoxDecoration(
-                          color: _primaryBlue,
-                          shape: BoxShape.circle,
-                          border: Border.all(color: Colors.white, width: 2),
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.black.withValues(alpha: 0.15),
-                              blurRadius: 6,
-                              offset: const Offset(0, 2),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text(
+                              item['id'] as String,
+                              style: GoogleFonts.poppins(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                                color: _textSecondary,
+                              ),
+                            ),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 9,
+                                vertical: 4,
+                              ),
+                              decoration: BoxDecoration(
+                                color: item['statusBg'] as Color,
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                              child: Text(
+                                item['statusLabel'] as String,
+                                style: GoogleFonts.poppins(
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.bold,
+                                  color: item['statusColor'] as Color,
+                                ),
+                              ),
                             ),
                           ],
                         ),
-                        child: const Icon(Icons.camera_alt_rounded, size: 16, color: Colors.white),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-
-                // Tombol Ubah Foto Profil
-                InkWell(
-                  onTap: _showEditPhotoBottomSheet,
-                  borderRadius: BorderRadius.circular(20),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFEFF6FF),
-                      borderRadius: BorderRadius.circular(20),
-                      border: Border.all(color: const Color(0xFFBFDBFE)),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(Icons.photo_camera_back_outlined, size: 13, color: _primaryBlue),
-                        const SizedBox(width: 5),
+                        const SizedBox(height: 8),
                         Text(
-                          'Ubah Foto Profil',
-                          style: GoogleFonts.poppins(fontSize: 11, fontWeight: FontWeight.w600, color: _primaryBlue),
+                          item['item'] as String,
+                          style: GoogleFonts.poppins(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.bold,
+                            color: _textPrimary,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          '${item['category']} • ${item['date']}',
+                          style: GoogleFonts.poppins(
+                            fontSize: 11,
+                            color: _textSecondary,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          item['note'] as String,
+                          style: GoogleFonts.poppins(
+                            fontSize: 11,
+                            color: const Color(0xFF475569),
+                          ),
                         ),
                       ],
                     ),
                   ),
-                ),
-                const SizedBox(height: 14),
-
-                // Nama Siswa
-                Text(
-                  _currentUser.name,
-                  textAlign: TextAlign.center,
-                  style: GoogleFonts.poppins(fontSize: 17, fontWeight: FontWeight.bold, color: _textPrimary),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  '${_currentUser.role} Aktif • SMK Muhammadiyah Kramat',
-                  style: GoogleFonts.poppins(fontSize: 11, color: _textSecondary),
-                ),
-              ],
+                );
+              },
             ),
-          ),
-          const SizedBox(height: 16),
-
-          // 2. Kartu Rincian Data Diri (Nama, Kelas, NIS/NUPTK Saja)
-          Container(
-            width: double.infinity,
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: _borderColor),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
-                  child: Text(
-                    'Data Identitas',
-                    style: GoogleFonts.poppins(fontSize: 12, fontWeight: FontWeight.bold, color: _textPrimary),
-                  ),
-                ),
-                const Divider(height: 1),
-
-                // 1. Nama Lengkap
-                ListTile(
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
-                  leading: Container(
-                    padding: const EdgeInsets.all(8),
-                    decoration: BoxDecoration(color: const Color(0xFFEFF6FF), borderRadius: BorderRadius.circular(8)),
-                    child: const Icon(Icons.person_outline_rounded, color: _primaryBlue, size: 20),
-                  ),
-                  title: Text('Nama Lengkap', style: GoogleFonts.poppins(fontSize: 10.5, color: _textSecondary)),
-                  subtitle: Text(_currentUser.name, style: GoogleFonts.poppins(fontSize: 13, fontWeight: FontWeight.w600, color: _textPrimary)),
-                ),
-                const Divider(height: 1, indent: 56),
-
-                // 2. Kelas
-                ListTile(
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
-                  leading: Container(
-                    padding: const EdgeInsets.all(8),
-                    decoration: BoxDecoration(color: const Color(0xFFEFF6FF), borderRadius: BorderRadius.circular(8)),
-                    child: const Icon(Icons.school_outlined, color: _primaryBlue, size: 20),
-                  ),
-                  title: Text('Kelas', style: GoogleFonts.poppins(fontSize: 10.5, color: _textSecondary)),
-                  subtitle: Text(_studentClass, style: GoogleFonts.poppins(fontSize: 13, fontWeight: FontWeight.bold, color: _primaryBlue)),
-                  trailing: InkWell(
-                    onTap: _showChangeClassDialog,
-                    borderRadius: BorderRadius.circular(8),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFF1F5F9),
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(color: const Color(0xFFCBD5E1)),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Icon(Icons.edit_outlined, size: 12, color: Color(0xFF475569)),
-                          const SizedBox(width: 4),
-                          Text('Ubah', style: GoogleFonts.poppins(fontSize: 11, fontWeight: FontWeight.w600, color: const Color(0xFF475569))),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-                const Divider(height: 1, indent: 56),
-
-                // 3. NIS / NUPTK
-                ListTile(
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
-                  leading: Container(
-                    padding: const EdgeInsets.all(8),
-                    decoration: BoxDecoration(color: const Color(0xFFEFF6FF), borderRadius: BorderRadius.circular(8)),
-                    child: const Icon(Icons.badge_outlined, color: _primaryBlue, size: 20),
-                  ),
-                  title: Text(idLabel, style: GoogleFonts.poppins(fontSize: 10.5, color: _textSecondary)),
-                  subtitle: Text(_currentUser.identifier, style: GoogleFonts.poppins(fontSize: 13, fontWeight: FontWeight.w600, color: _textPrimary)),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 16),
-
-          // 3. Menu Cepat Riwayat & Bantuan
-          Container(
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: _borderColor),
-            ),
-            child: Column(
-              children: [
-                ListTile(
-                  leading: const Icon(Icons.history_rounded, color: _primaryBlue),
-                  title: Text('Riwayat Peminjaman', style: GoogleFonts.poppins(fontSize: 12.5, fontWeight: FontWeight.w500)),
-                  trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 14, color: Colors.grey),
-                  onTap: () => NavHelper.navigateTo(context, BorrowingHistoryPage(user: _currentUser)),
-                ),
-                const Divider(height: 1),
-                ListTile(
-                  leading: const Icon(Icons.chat_bubble_outline_rounded, color: _primaryBlue),
-                  title: Text('Keluhan & Aspirasi Sarpras', style: GoogleFonts.poppins(fontSize: 12.5, fontWeight: FontWeight.w500)),
-                  trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 14, color: Colors.grey),
-                  onTap: () => NavHelper.navigateTo(context, FeedbackPage(user: _currentUser)),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 20),
-
-          // 4. Tombol Keluar Akun
-          SizedBox(
-            width: double.infinity,
-            child: OutlinedButton.icon(
-              onPressed: () => LogoutHelper.confirmLogout(context),
-              icon: const Icon(Icons.logout_rounded, size: 16),
-              label: Text('Keluar dari Akun', style: GoogleFonts.poppins(fontSize: 12, fontWeight: FontWeight.bold)),
-              style: OutlinedButton.styleFrom(
-                foregroundColor: const Color(0xFFDC2626),
-                side: const BorderSide(color: Color(0xFFFCA5A5)),
-                padding: const EdgeInsets.symmetric(vertical: 11),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-              ),
-            ),
-          ),
-          const SizedBox(height: 24),
         ],
       ),
     );
   }
 
-  // ═══════════════════════════════════════════════════════════════════════════
-  // MODAL BOTTOM SHEET: PENGAJUAN PINJAM ALAT (SESUAI DTO BACKEND)
-  // ═══════════════════════════════════════════════════════════════════════════
-  void _showBorrowBottomSheet(Map<String, dynamic> item) {
-    final isPerUnit = item['itemClass'] == 'PER_UNIT';
-    String selectedPurpose = 'Praktikum Produktif Kejuruan';
-    String selectedTeacher = 'Bpk. Hendra, S.Kom (Kepala Lab RPL)';
-    DateTime selectedDate = DateTime.now();
-    TimeOfDay startTime = const TimeOfDay(hour: 8, minute: 30);
-    TimeOfDay endTime = const TimeOfDay(hour: 15, minute: 30);
-    int selectedQty = 1;
-
-    String formatTimeStr(TimeOfDay t) {
-      final h = t.hour.toString().padLeft(2, '0');
-      final m = t.minute.toString().padLeft(2, '0');
-      return '$h:$m WIB';
-    }
-
-    String formatDateStr(DateTime d) {
-      final months = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
-      final days = ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu'];
-      return '${days[d.weekday - 1]}, ${d.day} ${months[d.month - 1]} ${d.year}';
-    }
+  void _showBorrowingDetailSheet(Map<String, dynamic> item) {
+    final canCancel =
+        item['isActive'] == true &&
+        (item['status'] == 'WAITING_APPROVAL' || item['status'] == 'APPROVED');
 
     showModalBottomSheet(
       context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setModal) => Container(
-          padding: EdgeInsets.only(
-            bottom: MediaQuery.of(ctx).viewInsets.bottom + 16,
-            top: 16,
-            left: 16,
-            right: 16,
-          ),
-          decoration: const BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.only(topLeft: Radius.circular(20), topRight: Radius.circular(20)),
-          ),
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(20),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Center(
-                child: Container(width: 36, height: 4, decoration: BoxDecoration(color: const Color(0xFFCBD5E1), borderRadius: BorderRadius.circular(2))),
-              ),
-              const SizedBox(height: 14),
-
-              // Header Barang
               Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
+                  Text(
+                    'Detail Peminjaman',
+                    style: GoogleFonts.poppins(
+                      fontSize: 15,
+                      fontWeight: FontWeight.bold,
+                      color: _textPrimary,
+                    ),
+                  ),
                   Container(
-                    width: 44,
-                    height: 44,
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                     decoration: BoxDecoration(
-                      color: isPerUnit ? const Color(0xFFEFF6FF) : const Color(0xFFFFFBEB),
-                      borderRadius: BorderRadius.circular(10),
+                      color: item['statusBg'] as Color,
+                      borderRadius: BorderRadius.circular(6),
                     ),
-                    child: Icon(item['icon'] as IconData, color: isPerUnit ? _primaryBlue : const Color(0xFFD97706), size: 24),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(item['name'] as String, style: GoogleFonts.poppins(fontSize: 13.5, fontWeight: FontWeight.bold)),
-                        const SizedBox(height: 2),
-                        Row(
-                          children: [
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
-                              decoration: BoxDecoration(
-                                color: isPerUnit ? const Color(0xFFDBEAFE) : const Color(0xFFFEF3C7),
-                                borderRadius: BorderRadius.circular(4),
-                              ),
-                              child: Text(
-                                isPerUnit ? 'Peralatan Praktik' : 'Bahan Praktik',
-                                style: GoogleFonts.poppins(
-                                  fontSize: 9,
-                                  fontWeight: FontWeight.bold,
-                                  color: isPerUnit ? _primaryBlue : const Color(0xFFB45309),
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 6),
-                            Text('${item['id']} • ${item['location']}', style: GoogleFonts.poppins(fontSize: 10, color: Colors.grey)),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-              const Divider(height: 18),
-
-              // Form Field Keperluan
-              DropdownButtonFormField<String>(
-                initialValue: selectedPurpose,
-                style: GoogleFonts.poppins(fontSize: 11.5, color: _textPrimary),
-                decoration: InputDecoration(
-                  labelText: 'Keperluan Praktik',
-                  labelStyle: GoogleFonts.poppins(fontSize: 12),
-                  border: const OutlineInputBorder(),
-                  isDense: true,
-                ),
-                items: [
-                  'Praktikum Produktif Kejuruan',
-                  'Tugas Akhir / UKK (Uji Kompetensi)',
-                  'Ekskul Robotik & Multimedia',
-                  'Persiapan Lomba Kompetensi Siswa (LKS)',
-                ].map((p) => DropdownMenuItem(value: p, child: Text(p, style: GoogleFonts.poppins(fontSize: 11.5, color: _textPrimary)))).toList(),
-                onChanged: (val) => setModal(() => selectedPurpose = val!),
-              ),
-              const SizedBox(height: 10),
-
-              // Form Field Guru Pembimbing
-              DropdownButtonFormField<String>(
-                initialValue: selectedTeacher,
-                style: GoogleFonts.poppins(fontSize: 11.5, color: _textPrimary),
-                decoration: InputDecoration(
-                  labelText: 'Guru Pembimbing Praktikum',
-                  labelStyle: GoogleFonts.poppins(fontSize: 12),
-                  border: const OutlineInputBorder(),
-                  isDense: true,
-                ),
-                items: [
-                  'Bpk. Hendra, S.Kom (Kepala Lab RPL)',
-                  'Bpk. Budi Santoso, S.T. (Produktif TKRO)',
-                  'Ibu Siti Aminah, M.Pd (Multimedia & DKV)',
-                  'Bpk. Eko Prasetyo, S.Pd (Pengelasan)',
-                ].map((t) => DropdownMenuItem(value: t, child: Text(t, style: GoogleFonts.poppins(fontSize: 11.5, color: _textPrimary)))).toList(),
-                onChanged: (val) => setModal(() => selectedTeacher = val!),
-              ),
-              const SizedBox(height: 10),
-
-              // Jadwal Rentang Waktu Bebas (startAt & endAt di backend)
-              Text('Jadwal Praktik (Bebas Atur Waktu)', style: GoogleFonts.poppins(fontSize: 11.5, fontWeight: FontWeight.bold, color: _textPrimary)),
-              const SizedBox(height: 6),
-
-              // Baris Tanggal Praktik
-              InkWell(
-                onTap: () async {
-                  final picked = await showDatePicker(
-                    context: ctx,
-                    initialDate: selectedDate,
-                    firstDate: DateTime.now().subtract(const Duration(days: 1)),
-                    lastDate: DateTime.now().add(const Duration(days: 60)),
-                  );
-                  if (picked != null) {
-                    setModal(() => selectedDate = picked);
-                  }
-                },
-                borderRadius: BorderRadius.circular(8),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFF8FAFC),
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: const Color(0xFFCBD5E1)),
-                  ),
-                  child: Row(
-                    children: [
-                      const Icon(Icons.calendar_month_rounded, size: 18, color: _primaryBlue),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text('Tanggal Praktik', style: GoogleFonts.poppins(fontSize: 9.5, color: _textSecondary)),
-                            Text(
-                              formatDateStr(selectedDate),
-                              style: GoogleFonts.poppins(fontSize: 11.5, fontWeight: FontWeight.w600, color: _textPrimary),
-                            ),
-                          ],
-                        ),
-                      ),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFEFF6FF),
-                          borderRadius: BorderRadius.circular(4),
-                        ),
-                        child: Text('Ganti Tgl', style: GoogleFonts.poppins(fontSize: 9.5, color: _primaryBlue, fontWeight: FontWeight.bold)),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(height: 8),
-
-              // Baris Jam Mulai (startAt) & Jam Selesai (endAt)
-              Row(
-                children: [
-                  Expanded(
-                    child: InkWell(
-                      onTap: () async {
-                        final picked = await showTimePicker(
-                          context: ctx,
-                          initialTime: startTime,
-                        );
-                        if (picked != null) {
-                          setModal(() => startTime = picked);
-                        }
-                      },
-                      borderRadius: BorderRadius.circular(8),
-                      child: Container(
-                        padding: const EdgeInsets.all(8),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFF8FAFC),
-                          borderRadius: BorderRadius.circular(8),
-                          border: Border.all(color: const Color(0xFFCBD5E1)),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                const Icon(Icons.play_circle_outline_rounded, size: 14, color: _primaryBlue),
-                                const SizedBox(width: 4),
-                                Text('Jam Mulai', style: GoogleFonts.poppins(fontSize: 9.5, color: _textSecondary)),
-                              ],
-                            ),
-                            const SizedBox(height: 2),
-                            Text(formatTimeStr(startTime), style: GoogleFonts.poppins(fontSize: 12, fontWeight: FontWeight.bold, color: _textPrimary)),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  const Icon(Icons.arrow_forward_rounded, size: 16, color: Colors.grey),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: InkWell(
-                      onTap: () async {
-                        final picked = await showTimePicker(
-                          context: ctx,
-                          initialTime: endTime,
-                        );
-                        if (picked != null) {
-                          setModal(() => endTime = picked);
-                        }
-                      },
-                      borderRadius: BorderRadius.circular(8),
-                      child: Container(
-                        padding: const EdgeInsets.all(8),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFF8FAFC),
-                          borderRadius: BorderRadius.circular(8),
-                          border: Border.all(color: const Color(0xFFCBD5E1)),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                const Icon(Icons.stop_circle_outlined, size: 14, color: Color(0xFFDC2626)),
-                                const SizedBox(width: 4),
-                                Text('Jam Selesai', style: GoogleFonts.poppins(fontSize: 9.5, color: _textSecondary)),
-                              ],
-                            ),
-                            const SizedBox(height: 2),
-                            Text(formatTimeStr(endTime), style: GoogleFonts.poppins(fontSize: 12, fontWeight: FontWeight.bold, color: _textPrimary)),
-                          ],
-                        ),
+                    child: Text(
+                      item['statusLabel'] as String,
+                      style: GoogleFonts.poppins(
+                        fontSize: 11,
+                        fontWeight: FontWeight.bold,
+                        color: item['statusColor'] as Color,
                       ),
                     ),
                   ),
                 ],
-              ),
-              const SizedBox(height: 6),
-
-              // Preset Cepat Opsional
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
-                  children: [
-                    Text('Preset: ', style: GoogleFonts.poppins(fontSize: 9.5, color: _textSecondary)),
-                    const SizedBox(width: 4),
-                    InkWell(
-                      onTap: () => setModal(() {
-                        startTime = const TimeOfDay(hour: 8, minute: 30);
-                        endTime = const TimeOfDay(hour: 10, minute: 0);
-                      }),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                        decoration: BoxDecoration(color: const Color(0xFFF1F5F9), borderRadius: BorderRadius.circular(4), border: Border.all(color: const Color(0xFFE2E8F0))),
-                        child: Text('1.5 Jam', style: GoogleFonts.poppins(fontSize: 9.5, color: _textPrimary)),
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    InkWell(
-                      onTap: () => setModal(() {
-                        startTime = const TimeOfDay(hour: 8, minute: 30);
-                        endTime = const TimeOfDay(hour: 12, minute: 0);
-                      }),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                        decoration: BoxDecoration(color: const Color(0xFFF1F5F9), borderRadius: BorderRadius.circular(4), border: Border.all(color: const Color(0xFFE2E8F0))),
-                        child: Text('Sesi Pagi', style: GoogleFonts.poppins(fontSize: 9.5, color: _textPrimary)),
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    InkWell(
-                      onTap: () => setModal(() {
-                        startTime = const TimeOfDay(hour: 8, minute: 30);
-                        endTime = const TimeOfDay(hour: 15, minute: 30);
-                      }),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                        decoration: BoxDecoration(color: const Color(0xFFF1F5F9), borderRadius: BorderRadius.circular(4), border: Border.all(color: const Color(0xFFE2E8F0))),
-                        child: Text('Seharian (15:30)', style: GoogleFonts.poppins(fontSize: 9.5, color: _textPrimary)),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 10),
-
-              // Jika CONSUMABLE, bisa pilih jumlah (qty)
-              if (!isPerUnit) ...[
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text('Jumlah Bahan (Qty):', style: GoogleFonts.poppins(fontSize: 11.5, fontWeight: FontWeight.bold)),
-                        Text('Bahan habis pakai dipotong dari stok loket', style: GoogleFonts.poppins(fontSize: 9.5, color: _textSecondary)),
-                      ],
-                    ),
-                    Row(
-                      children: [
-                        IconButton(
-                          icon: const Icon(Icons.remove_circle_outline, size: 20, color: _primaryBlue),
-                          onPressed: selectedQty > 1 ? () => setModal(() => selectedQty--) : null,
-                        ),
-                        Text('$selectedQty Pcs', style: GoogleFonts.poppins(fontWeight: FontWeight.bold, fontSize: 13)),
-                        IconButton(
-                          icon: const Icon(Icons.add_circle_outline, size: 20, color: _primaryBlue),
-                          onPressed: selectedQty < (item['stock'] as int) ? () => setModal(() => selectedQty++) : null,
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 6),
-              ],
-
-              // Notice Biometrik Wajah Backend
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFF1F5F9),
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: const Color(0xFFE2E8F0)),
-                ),
-                child: Row(
-                  children: [
-                    const Icon(Icons.verified_user_rounded, size: 16, color: Color(0xFF16A34A)),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        'Verifikasi wajah otomatis disertakan untuk mempercepat proses persetujuan oleh petugas Sarpras.',
-                        style: GoogleFonts.poppins(fontSize: 9.5, color: const Color(0xFF475569)),
-                      ),
-                    ),
-                  ],
-                ),
               ),
               const SizedBox(height: 14),
-
-              SizedBox(
-                width: double.infinity,
-                height: 40,
-                child: ElevatedButton(
-                  onPressed: () async {
-                    Navigator.pop(ctx);
-
-                    final startDateTime = DateTime(
-                      selectedDate.year,
-                      selectedDate.month,
-                      selectedDate.day,
-                      startTime.hour,
-                      startTime.minute,
-                    );
-                    final endDateTime = DateTime(
-                      selectedDate.year,
-                      selectedDate.month,
-                      selectedDate.day,
-                      endTime.hour,
-                      endTime.minute,
-                    );
-
-                    String realId = 'REQ-2026-${1000 + (item['stock'] as int) * 123}';
-                    String realTicket = 'TKT-2026-${1000 + (item['stock'] as int) * 123}';
-
-                    // Cari itemTypeId yang valid dari backend
-                    String itemTypeId = item['id'].toString();
-                    if (!itemTypeId.contains('-') || itemTypeId.length < 30) {
-                      final types = await ApiService.instance.fetchCatalogItems();
-                      final match = types.firstWhere(
-                        (t) => t.name.toLowerCase().contains(item['name'].toString().split(' ').first.toLowerCase()),
-                        orElse: () => types.first,
-                      );
-                      itemTypeId = match.id;
-                    }
-
-                    final res = await ApiService.instance.createBorrowRequest(
-                      itemTypeId: itemTypeId,
-                      quantity: selectedQty,
-                      startAt: startDateTime,
-                      endAt: endDateTime,
-                      purpose: selectedPurpose,
-                      notes: 'Guru: $selectedTeacher',
-                    );
-
-                    if (res != null) {
-                      realId = res['id'] ?? realId;
-                      realTicket = res['requestCode'] ?? realTicket;
-                    }
-
-                    setState(() {
-                      _hasActiveLoan = true;
-                      _currentLoanStatus = 'WAITING_APPROVAL'; // Permohonan baru berstatus WAITING_APPROVAL
-                      _activeLoan = {
-                        'requestId': realId,
-                        'ticketCode': realTicket,
-                        'itemName': item['name'],
-                        'itemClass': item['itemClass'],
-                        'assignedUnitId': isPerUnit ? '${item['id']}-U1' : 'STOK-${item['id']}',
-                        'unitCondition': 'LAYAK_PAKAI',
-                        'category': item['category'],
-                        'borrowDate': '${formatDateStr(selectedDate)}, ${formatTimeStr(startTime)}',
-                        'dueDate': formatTimeStr(endTime),
-                        'noShowDeadline': formatTimeStr(TimeOfDay(
-                          hour: (startTime.hour + (startTime.minute + 30) ~/ 60) % 24,
-                          minute: (startTime.minute + 30) % 60,
-                        )),
-                        'approvalDeadline': '2 Jam ke depan',
-                        'teacher': selectedTeacher,
-                        'purpose': selectedPurpose,
-                        'pickupLocation': item['location'],
-                        'officer': 'Petugas Loket Gudang B',
-                        'quantity': selectedQty,
-                      };
-                      _currentTabIndex = 2; // Pindah otomatis ke Tiket QR
-                    });
-
-                    if (mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text(
-                            res != null
-                                ? 'Permohonan berhasil tercatat di backend ($realTicket)! Menunggu persetujuan Sarpras.'
-                                : 'Permohonan berhasil diajukan! Menunggu persetujuan Sarpras.',
-                            style: GoogleFonts.poppins(),
+              const Divider(height: 1, color: _borderColor),
+              const SizedBox(height: 14),
+              _detailLine('Kode Pengajuan', item['id'] as String),
+              _detailLine('Barang', item['item'] as String),
+              _detailLine('Jadwal', item['date'] as String),
+              _detailLine('Keperluan', (item['purpose'] ?? '-').toString()),
+              _detailLine('Keterangan', item['note'] as String),
+              const SizedBox(height: 18),
+              Row(
+                children: [
+                  if (canCancel) ...[
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: () {
+                          Navigator.pop(ctx);
+                          _showCancelLoanDialog();
+                        },
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: const Color(0xFFDC2626),
+                          side: const BorderSide(color: Color(0xFFFCA5A5)),
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10),
                           ),
-                          backgroundColor: const Color(0xFF16A34A),
                         ),
-                      );
-                    }
-                  },
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: _primaryBlue,
-                    foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                        child: Text(
+                          'Batalkan',
+                          style: GoogleFonts.poppins(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                  ],
+                  Expanded(
+                    child: ElevatedButton(
+                      onPressed: () => Navigator.pop(ctx),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: _primaryBlue,
+                        foregroundColor: Colors.white,
+                        elevation: 0,
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                      ),
+                      child: Text(
+                        'Tutup',
+                        style: GoogleFonts.poppins(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
                   ),
-                  child: Text(
-                    'Konfirmasi & Ajukan Pinjam',
-                    style: GoogleFonts.poppins(fontWeight: FontWeight.bold, fontSize: 12),
-                  ),
-                ),
+                ],
               ),
             ],
           ),
@@ -2428,6 +2056,450 @@ class _HomePageState extends State<HomePage> {
       ),
     );
   }
+
+  Widget _detailLine(String label, String value) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 115,
+            child: Text(
+              label,
+              style: GoogleFonts.poppins(fontSize: 12, color: _textSecondary),
+            ),
+          ),
+          Expanded(
+            child: Text(
+              value,
+              style: GoogleFonts.poppins(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w600,
+                color: _textPrimary,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildStatusFilterChip(String label) {
+    final isSelected = _historyStatusFilter == label;
+    return InkWell(
+      onTap: () => setState(() => _historyStatusFilter = label),
+      borderRadius: BorderRadius.circular(16),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+        decoration: BoxDecoration(
+          color: isSelected ? _primaryBlue : const Color(0xFFF1F5F9),
+          borderRadius: BorderRadius.circular(16),
+        ),
+        child: Text(
+          label,
+          style: GoogleFonts.poppins(
+            fontSize: 11.5,
+            fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+            color: isSelected ? Colors.white : const Color(0xFF475569),
+          ),
+        ),
+      ),
+    );
+  }
+
+  // ═══════════════════════════════════════════════════════════════════════════
+  // TAB 4: NOTIFIKASI (DENGAN BADGE 3 PERSIS MOCKUP USER)
+  // ═══════════════════════════════════════════════════════════════════════════
+  Widget _buildNotificationTab() {
+    final filtered = _notificationsList.where((n) {
+      if (_notifTabFilter == 1) return n['category'] == 'peminjaman';
+      if (_notifTabFilter == 2) return n['category'] == 'sistem';
+      return true;
+    }).toList();
+
+    return SingleChildScrollView(
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                'Notifikasi',
+                style: GoogleFonts.poppins(
+                  fontSize: 17,
+                  fontWeight: FontWeight.bold,
+                  color: _textPrimary,
+                ),
+              ),
+              TextButton(
+                onPressed: () {
+                  setState(() {
+                    for (final n in _notificationsList) {
+                      n['isUnread'] = false;
+                    }
+                    _unreadNotifCount = 0;
+                  });
+                },
+                child: Text(
+                  'Tandai Semua Dibaca',
+                  style: GoogleFonts.poppins(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: _primaryBlue,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              _buildNotifFilterChip('Semua', 0, _notifTabFilter, (i) => setState(() => _notifTabFilter = i)),
+              const SizedBox(width: 8),
+              _buildNotifFilterChip('Peminjaman', 1, _notifTabFilter, (i) => setState(() => _notifTabFilter = i)),
+              const SizedBox(width: 8),
+              _buildNotifFilterChip('Sistem', 2, _notifTabFilter, (i) => setState(() => _notifTabFilter = i)),
+            ],
+          ),
+          const SizedBox(height: 16),
+          if (filtered.isEmpty)
+            Center(
+              child: Padding(
+                padding: const EdgeInsets.all(32),
+                child: Text(
+                  'Tidak ada notifikasi',
+                  style: GoogleFonts.poppins(color: _textSecondary),
+                ),
+              ),
+            )
+          else
+            ListView.separated(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              itemCount: filtered.length,
+              separatorBuilder: (context, index) => const SizedBox(height: 10),
+              itemBuilder: (context, i) {
+                final notif = filtered[i];
+                final isUnread = notif['isUnread'] as bool;
+                final action = notif['action'] as String?;
+                return Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: isUnread ? const Color(0xFFF0F7FF) : Colors.white,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(
+                      color: isUnread ? _primaryBlue.withValues(alpha: 0.3) : _borderColor,
+                    ),
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(9),
+                        decoration: BoxDecoration(
+                          color: (notif['color'] as Color? ?? _primaryBlue).withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Icon(
+                          notif['icon'] as IconData? ?? Icons.notifications_rounded,
+                          color: notif['color'] as Color? ?? _primaryBlue,
+                          size: 20,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    notif['title'] as String,
+                                    style: GoogleFonts.poppins(
+                                      fontSize: 13,
+                                      fontWeight: isUnread ? FontWeight.bold : FontWeight.w600,
+                                      color: _textPrimary,
+                                    ),
+                                  ),
+                                ),
+                                if (isUnread)
+                                  Container(
+                                    width: 8,
+                                    height: 8,
+                                    decoration: const BoxDecoration(
+                                      color: Color(0xFFDC2626),
+                                      shape: BoxShape.circle,
+                                    ),
+                                  ),
+                              ],
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              notif['desc'] as String,
+                              style: GoogleFonts.poppins(
+                                fontSize: 11.5,
+                                color: _textSecondary,
+                                height: 1.4,
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Text(
+                                  notif['time'] as String,
+                                  style: GoogleFonts.poppins(
+                                    fontSize: 10.5,
+                                    color: const Color(0xFF94A3B8),
+                                  ),
+                                ),
+                                if (action == 'ticket')
+                                  InkWell(
+                                    onTap: () => setState(() {
+                                      _currentTabIndex = 3;
+                                    }),
+                                    child: Text(
+                                      'Lihat Riwayat →',
+                                      style: GoogleFonts.poppins(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.bold,
+                                        color: _primaryBlue,
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              },
+            ),
+        ],
+      ),
+    );
+  }
+
+  // ═══════════════════════════════════════════════════════════════════════════
+  // PILIH BARANG DARI KATALOG: atur jumlah -> Masukkan Keranjang (tetap di Katalog)
+  // ═══════════════════════════════════════════════════════════════════════════
+  void _showAddToCartSheet(Map<String, dynamic> item) {
+    final isPerUnit = item['itemClass'] == 'PER_UNIT';
+    final unit = isPerUnit ? 'unit' : 'pcs';
+    final maxStock = item['stock'] as int? ?? 1;
+    final inCart = CartService.instance.items
+        .where((c) => c.id == item['id'].toString())
+        .fold<int>(0, (s, c) => s + c.quantity);
+    final remaining = maxStock - inCart;
+    int qty = 1;
+
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+      ),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheet) => SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(
+                      width: 72,
+                      height: 72,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF1F5F9),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Icon(
+                        item['icon'] as IconData? ?? Icons.inventory_2_outlined,
+                        color: _primaryBlue,
+                        size: 34,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            item['name'].toString(),
+                            style: GoogleFonts.poppins(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                              color: _textPrimary,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            isPerUnit
+                                ? 'Barang Per Unit (wajib kembali)'
+                                : 'Barang Habis Pakai',
+                            style: GoogleFonts.poppins(
+                              fontSize: 11.5,
+                              color: _textSecondary,
+                            ),
+                          ),
+                          Text(
+                            'Stok: $maxStock $unit${inCart > 0 ? ' • di keranjang: $inCart' : ''}',
+                            style: GoogleFonts.poppins(
+                              fontSize: 11.5,
+                              color: _textSecondary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    InkWell(
+                      onTap: () => Navigator.pop(ctx),
+                      child: const Icon(
+                        Icons.close_rounded,
+                        size: 20,
+                        color: _textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                const Divider(height: 1, color: _borderColor),
+                const SizedBox(height: 14),
+                Row(
+                  children: [
+                    Text(
+                      'Jumlah',
+                      style: GoogleFonts.poppins(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w500,
+                        color: _textPrimary,
+                      ),
+                    ),
+                    const Spacer(),
+                    _sheetQtyButton(
+                      Icons.remove,
+                      qty > 1 ? () => setSheet(() => qty--) : null,
+                    ),
+                    SizedBox(
+                      width: 44,
+                      child: Text(
+                        '$qty',
+                        textAlign: TextAlign.center,
+                        style: GoogleFonts.poppins(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                          color: _textPrimary,
+                        ),
+                      ),
+                    ),
+                    _sheetQtyButton(
+                      Icons.add,
+                      qty < remaining ? () => setSheet(() => qty++) : null,
+                    ),
+                  ],
+                ),
+                if (remaining <= 0) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    'Seluruh stok barang ini sudah ada di keranjang.',
+                    style: GoogleFonts.poppins(
+                      fontSize: 11.5,
+                      color: const Color(0xFFDC2626),
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 18),
+                SizedBox(
+                  width: double.infinity,
+                  height: 46,
+                  child: ElevatedButton(
+                    onPressed: remaining <= 0
+                        ? null
+                        : () {
+                            CartService.instance.addItem(
+                              id: item['id'].toString(),
+                              name: item['name'].toString(),
+                              category: item['category'].toString(),
+                              itemClass: item['itemClass'].toString(),
+                              quantity: qty,
+                              unit: unit,
+                              icon: item['icon'] as IconData? ??
+                                  Icons.inventory_2_outlined,
+                              maxStock: maxStock,
+                            );
+                            Navigator.pop(ctx);
+                            ScaffoldMessenger.of(context)
+                              ..hideCurrentSnackBar()
+                              ..showSnackBar(
+                                SnackBar(
+                                  content: Text(
+                                    '$qty $unit ${item['name']} masuk keranjang',
+                                    style: GoogleFonts.poppins(fontSize: 12),
+                                  ),
+                                  backgroundColor: _primaryBlue,
+                                  behavior: SnackBarBehavior.floating,
+                                  duration: const Duration(milliseconds: 1200),
+                                ),
+                              );
+                          },
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: _primaryBlue,
+                      foregroundColor: Colors.white,
+                      disabledBackgroundColor: const Color(0xFFCBD5E1),
+                      elevation: 0,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                    ),
+                    child: Text(
+                      'Masukkan Keranjang',
+                      style: GoogleFonts.poppins(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _sheetQtyButton(IconData icon, VoidCallback? onTap) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(6),
+      child: Container(
+        width: 32,
+        height: 32,
+        decoration: BoxDecoration(
+          border: Border.all(color: _borderColor),
+          borderRadius: BorderRadius.circular(6),
+        ),
+        child: Icon(
+          icon,
+          size: 16,
+          color: onTap == null ? const Color(0xFFCBD5E1) : _primaryBlue,
+        ),
+      ),
+    );
+  }
+
 
   // ═══════════════════════════════════════════════════════════════════════════
   // DIALOG PEMBATALAN PEMINJAMAN (POST /borrow-requests/:id/cancel)
@@ -2437,21 +2509,35 @@ class _HomePageState extends State<HomePage> {
       context: context,
       builder: (ctx) => AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: Text('Batalkan Peminjaman?', style: GoogleFonts.poppins(fontSize: 14, fontWeight: FontWeight.bold)),
+        title: Text(
+          'Batalkan Peminjaman?',
+          style: GoogleFonts.poppins(fontSize: 14, fontWeight: FontWeight.bold),
+        ),
         content: Text(
           'Apakah Anda yakin ingin membatalkan permohonan peminjaman ini? Barang akan kembali tersedia untuk siswa lain.',
-          style: GoogleFonts.poppins(fontSize: 11.5, color: const Color(0xFF475569)),
+          style: GoogleFonts.poppins(
+            fontSize: 11.5,
+            color: const Color(0xFF475569),
+          ),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: Text('Tutup', style: GoogleFonts.poppins(fontSize: 12, color: const Color(0xFF64748B))),
+            child: Text(
+              'Tutup',
+              style: GoogleFonts.poppins(
+                fontSize: 12,
+                color: const Color(0xFF64748B),
+              ),
+            ),
           ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
               backgroundColor: const Color(0xFFDC2626),
               foregroundColor: Colors.white,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(8),
+              ),
             ),
             onPressed: () async {
               Navigator.pop(ctx);
@@ -2465,553 +2551,34 @@ class _HomePageState extends State<HomePage> {
               if (mounted) {
                 ScaffoldMessenger.of(context).showSnackBar(
                   SnackBar(
-                    content: Text('Permohonan peminjaman berhasil dibatalkan di sistem.', style: GoogleFonts.poppins()),
+                    content: Text(
+                      'Permohonan peminjaman berhasil dibatalkan di sistem.',
+                      style: GoogleFonts.poppins(),
+                    ),
                     backgroundColor: const Color(0xFFDC2626),
                   ),
                 );
               }
             },
-            child: Text('Ya, Batalkan Pinjam', style: GoogleFonts.poppins(fontSize: 12, fontWeight: FontWeight.bold)),
+            child: Text(
+              'Ya, Batalkan Pinjam',
+              style: GoogleFonts.poppins(
+                fontSize: 12,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
           ),
         ],
       ),
     );
   }
 
-  // ═══════════════════════════════════════════════════════════════════════════
-  // DIALOG UBAH KELAS SISWA
-  // ═══════════════════════════════════════════════════════════════════════════
-  void _showChangeClassDialog() {
-    String tempClass = _studentClass;
-    final availableClasses = ['XII RPL 1', 'XII RPL 2', 'XII TKRO 1', 'XII TKRO 2', 'XII DKV 1', 'XII TPM 1'];
-
-    showDialog(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialog) => AlertDialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-          title: Text('Ubah Kelas Siswa', style: GoogleFonts.poppins(fontSize: 14, fontWeight: FontWeight.bold)),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Pilih kelas aktif Anda saat ini agar data peminjaman inventaris terdata sesuai rombongan belajar.',
-                style: GoogleFonts.poppins(fontSize: 11, color: _textSecondary),
-              ),
-              const SizedBox(height: 12),
-              DropdownButtonFormField<String>(
-                initialValue: tempClass,
-                decoration: const InputDecoration(
-                  labelText: 'Pilih Kelas',
-                  border: OutlineInputBorder(),
-                  isDense: true,
-                ),
-                items: availableClasses
-                    .map((c) => DropdownMenuItem(value: c, child: Text(c, style: GoogleFonts.poppins(fontSize: 12))))
-                    .toList(),
-                onChanged: (val) => setDialog(() => tempClass = val!),
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: Text('Batal', style: GoogleFonts.poppins(fontSize: 12)),
-            ),
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(backgroundColor: _primaryBlue),
-              onPressed: () {
-                Navigator.pop(ctx);
-                setState(() => _studentClass = tempClass);
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text('Kelas berhasil diperbarui menjadi $_studentClass!', style: GoogleFonts.poppins()),
-                    backgroundColor: const Color(0xFF16A34A),
-                  ),
-                );
-              },
-              child: Text('Simpan Perubahan', style: GoogleFonts.poppins(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12)),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  // ═══════════════════════════════════════════════════════════════════════════
-  // MODAL BOTTOM SHEET: FORM PEMERIKSAAN PENGEMBALIAN ALAT
-  // ═══════════════════════════════════════════════════════════════════════════
-  void _showReturnInspectionDialog() {
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setModal) => Container(
-          padding: EdgeInsets.only(
-            bottom: MediaQuery.of(ctx).viewInsets.bottom + 16,
-            top: 16,
-            left: 16,
-            right: 16,
-          ),
-          decoration: const BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.only(topLeft: Radius.circular(20), topRight: Radius.circular(20)),
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Center(
-                child: Container(width: 36, height: 4, decoration: BoxDecoration(color: const Color(0xFFCBD5E1), borderRadius: BorderRadius.circular(2))),
-              ),
-              const SizedBox(height: 14),
-              Text('Form Pengembalian Alat', style: GoogleFonts.poppins(fontSize: 14, fontWeight: FontWeight.bold)),
-              const SizedBox(height: 6),
-              Text('Periksa kondisi fisik barang bersama petugas loket Sarpras Gedung B.', style: GoogleFonts.poppins(fontSize: 11, color: _textSecondary)),
-              const SizedBox(height: 12),
-
-              CheckboxListTile(
-                dense: true,
-                contentPadding: EdgeInsets.zero,
-                value: _condFisikUtuh,
-                activeColor: _primaryBlue,
-                title: Text('Fisik Utuh & Bersih (Tanpa Retak)', style: GoogleFonts.poppins(fontSize: 11.5)),
-                onChanged: (val) => setModal(() => _condFisikUtuh = val ?? true),
-              ),
-              CheckboxListTile(
-                dense: true,
-                contentPadding: EdgeInsets.zero,
-                value: _condAksesorisLengkap,
-                activeColor: _primaryBlue,
-                title: Text('Aksesoris & Kabel Lengkap', style: GoogleFonts.poppins(fontSize: 11.5)),
-                onChanged: (val) => setModal(() => _condAksesorisLengkap = val ?? true),
-              ),
-              CheckboxListTile(
-                dense: true,
-                contentPadding: EdgeInsets.zero,
-                value: _condFungsiNormal,
-                activeColor: _primaryBlue,
-                title: Text('Fungsi Elektronik / Mesin Normal', style: GoogleFonts.poppins(fontSize: 11.5)),
-                onChanged: (val) => setModal(() => _condFungsiNormal = val ?? true),
-              ),
-              const SizedBox(height: 10),
-
-              Text('Rating Kondisi Alat:', style: GoogleFonts.poppins(fontSize: 11.5, fontWeight: FontWeight.bold)),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: List.generate(5, (index) {
-                  return IconButton(
-                    icon: Icon(
-                      index < _returnRating ? Icons.star_rounded : Icons.star_outline_rounded,
-                      color: const Color(0xFFF59E0B),
-                      size: 28,
-                    ),
-                    onPressed: () => setModal(() => _returnRating = index + 1),
-                  );
-                }),
-              ),
-              const SizedBox(height: 12),
-
-              SizedBox(
-                width: double.infinity,
-                height: 40,
-                child: ElevatedButton.icon(
-                  onPressed: () {
-                    Navigator.pop(ctx);
-                    setState(() {
-                      _hasActiveLoan = false;
-                    });
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text('Alat berhasil dikembalikan ke Loket Sarpras!', style: GoogleFonts.poppins()),
-                        backgroundColor: const Color(0xFF16A34A),
-                      ),
-                    );
-                  },
-                  icon: const Icon(Icons.check_circle_outline, size: 16),
-                  label: Text('Konfirmasi Selesai Dikembalikan', style: GoogleFonts.poppins(fontWeight: FontWeight.bold, fontSize: 12)),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF16A34A),
-                    foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  // ═══════════════════════════════════════════════════════════════════════════
-  // DIALOG SCAN BARCODE
-  // ═══════════════════════════════════════════════════════════════════════════
-  void _showScanBarcodeQuickDialog() {
-    final barcodeCtrl = TextEditingController(text: 'CAM-RPL-004');
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-        title: Text('Scan QR / Barcode Alat', style: GoogleFonts.poppins(fontSize: 14, fontWeight: FontWeight.bold)),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: 180,
-              height: 180,
-              decoration: BoxDecoration(color: Colors.black, borderRadius: BorderRadius.circular(10)),
-              child: const Center(child: Icon(Icons.qr_code_scanner_rounded, size: 70, color: Colors.white70)),
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: barcodeCtrl,
-              style: GoogleFonts.poppins(fontSize: 12),
-              decoration: InputDecoration(
-                labelText: 'Kode Seri Alat',
-                labelStyle: GoogleFonts.poppins(fontSize: 12),
-                border: const OutlineInputBorder(),
-                isDense: true,
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: Text('Tutup', style: GoogleFonts.poppins())),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: _primaryBlue),
-            onPressed: () {
-              Navigator.pop(ctx);
-              final code = barcodeCtrl.text.trim();
-              final match = _catalogItems.firstWhere(
-                (i) => (i['id'] as String).toLowerCase() == code.toLowerCase(),
-                orElse: () => _catalogItems.first,
-              );
-              _showBorrowBottomSheet(match);
-            },
-            child: Text('Identifikasi', style: GoogleFonts.poppins(color: Colors.white, fontWeight: FontWeight.bold)),
-          ),
-        ],
-      ),
-    );
-  }
-
-  // ═══════════════════════════════════════════════════════════════════════════
-  // MODAL BOTTOM SHEET: NOTIFIKASI MOBILE (FLOW SINKRON DENGAN SARPRAS)
-  // ═══════════════════════════════════════════════════════════════════════════
-  void _showNotificationBottomSheet() {
-    int activeFilter = 0; // 0: Semua, 1: Belum Dibaca, 2: Peminjaman
-
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setModal) {
-          final filteredList = _notificationsList.where((n) {
-            if (activeFilter == 1) return n['isUnread'] as bool;
-            if (activeFilter == 2) return n['category'] == 'peminjaman';
-            return true;
-          }).toList();
-
-          return Container(
-            constraints: BoxConstraints(
-              maxHeight: MediaQuery.of(ctx).size.height * 0.82,
-            ),
-            decoration: const BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.only(
-                topLeft: Radius.circular(24),
-                topRight: Radius.circular(24),
-              ),
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const SizedBox(height: 12),
-                // Handle bar
-                Center(
-                  child: Container(
-                    width: 40,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFCBD5E1),
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 12),
-
-                // Header Notifikasi
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 18),
-                  child: Row(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.all(7),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFEFF6FF),
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: const Icon(Icons.notifications_active_rounded, color: _primaryBlue, size: 20),
-                      ),
-                      const SizedBox(width: 10),
-                      Text(
-                        'Notifikasi',
-                        style: GoogleFonts.poppins(
-                          fontSize: 16,
-                          fontWeight: FontWeight.bold,
-                          color: _textPrimary,
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      if (_unreadNotifCount > 0)
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFFEE2E2),
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: Text(
-                            '$_unreadNotifCount Baru',
-                            style: GoogleFonts.poppins(
-                              fontSize: 10,
-                              fontWeight: FontWeight.bold,
-                              color: const Color(0xFFDC2626),
-                            ),
-                          ),
-                        ),
-                      const Spacer(),
-                      if (_unreadNotifCount > 0)
-                        TextButton(
-                          onPressed: () {
-                            setModal(() {
-                              for (var item in _notificationsList) {
-                                item['isUnread'] = false;
-                              }
-                            });
-                            setState(() {
-                              _unreadNotifCount = 0;
-                            });
-                          },
-                          child: Text(
-                            'Tandai Dibaca',
-                            style: GoogleFonts.poppins(
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w600,
-                              color: _primaryBlue,
-                            ),
-                          ),
-                        ),
-                      IconButton(
-                        icon: const Icon(Icons.close_rounded, size: 20, color: Color(0xFF64748B)),
-                        onPressed: () => Navigator.pop(ctx),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 6),
-
-                // Filter Tabs (Semua, Belum Dibaca, Peminjaman)
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: Row(
-                    children: [
-                      _buildNotifFilterChip('Semua (${_notificationsList.length})', 0, activeFilter, (idx) => setModal(() => activeFilter = idx)),
-                      const SizedBox(width: 6),
-                      _buildNotifFilterChip('Belum Dibaca ($_unreadNotifCount)', 1, activeFilter, (idx) => setModal(() => activeFilter = idx)),
-                      const SizedBox(width: 6),
-                      _buildNotifFilterChip('Peminjaman', 2, activeFilter, (idx) => setModal(() => activeFilter = idx)),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 10),
-                const Divider(height: 1, color: _borderColor),
-
-                // Daftar Notifikasi
-                Flexible(
-                  child: filteredList.isEmpty
-                      ? Padding(
-                          padding: const EdgeInsets.all(32),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              const Icon(Icons.notifications_off_outlined, size: 48, color: Color(0xFFCBD5E1)),
-                              const SizedBox(height: 8),
-                              Text(
-                                'Tidak ada notifikasi',
-                                style: GoogleFonts.poppins(fontSize: 13, color: const Color(0xFF94A3B8)),
-                              ),
-                            ],
-                          ),
-                        )
-                      : ListView.separated(
-                          shrinkWrap: true,
-                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                          itemCount: filteredList.length,
-                          separatorBuilder: (context, index) => const SizedBox(height: 10),
-                          itemBuilder: (ctx, i) {
-                            final notif = filteredList[i];
-                            final isUnread = notif['isUnread'] as bool;
-                            final action = notif['action'] as String?;
-
-                            return InkWell(
-                              onTap: () {
-                                if (isUnread) {
-                                  setModal(() => notif['isUnread'] = false);
-                                  setState(() {
-                                    _unreadNotifCount = _notificationsList.where((n) => n['isUnread'] as bool).length;
-                                  });
-                                }
-                                if (action == 'ticket') {
-                                  Navigator.pop(ctx);
-                                  setState(() => _currentTabIndex = 2);
-                                } else if (action == 'return') {
-                                  Navigator.pop(ctx);
-                                  _showReturnInspectionDialog();
-                                }
-                              },
-                              borderRadius: BorderRadius.circular(14),
-                              child: Container(
-                                padding: const EdgeInsets.all(12),
-                                decoration: BoxDecoration(
-                                  color: isUnread ? const Color(0xFFF8FAFC) : Colors.white,
-                                  borderRadius: BorderRadius.circular(14),
-                                  border: Border.all(
-                                    color: isUnread ? const Color(0xFFBFDBFE) : _borderColor,
-                                    width: isUnread ? 1.2 : 1.0,
-                                  ),
-                                ),
-                                child: Row(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Container(
-                                      width: 38,
-                                      height: 38,
-                                      decoration: BoxDecoration(
-                                        color: (notif['color'] as Color).withValues(alpha: 0.12),
-                                        borderRadius: BorderRadius.circular(10),
-                                      ),
-                                      child: Icon(notif['icon'] as IconData, color: notif['color'] as Color, size: 20),
-                                    ),
-                                    const SizedBox(width: 12),
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment: CrossAxisAlignment.start,
-                                        children: [
-                                          Row(
-                                            children: [
-                                              Expanded(
-                                                child: Text(
-                                                  notif['title'] as String,
-                                                  style: GoogleFonts.poppins(
-                                                    fontSize: 12.5,
-                                                    fontWeight: isUnread ? FontWeight.bold : FontWeight.w600,
-                                                    color: _textPrimary,
-                                                  ),
-                                                ),
-                                              ),
-                                              if (isUnread)
-                                                Container(
-                                                  width: 7,
-                                                  height: 7,
-                                                  margin: const EdgeInsets.only(left: 6),
-                                                  decoration: const BoxDecoration(
-                                                    color: Color(0xFFDC2626),
-                                                    shape: BoxShape.circle,
-                                                  ),
-                                                ),
-                                            ],
-                                          ),
-                                          const SizedBox(height: 4),
-                                          Text(
-                                            notif['desc'] as String,
-                                            style: GoogleFonts.poppins(
-                                              fontSize: 11,
-                                              color: const Color(0xFF64748B),
-                                              height: 1.35,
-                                            ),
-                                          ),
-                                          const SizedBox(height: 6),
-                                          Row(
-                                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                            children: [
-                                              Text(
-                                                notif['time'] as String,
-                                                style: GoogleFonts.poppins(
-                                                  fontSize: 10,
-                                                  color: const Color(0xFF94A3B8),
-                                                  fontWeight: FontWeight.w500,
-                                                ),
-                                              ),
-                                              if (action == 'ticket')
-                                                Text(
-                                                  'Buka Tiket QR →',
-                                                  style: GoogleFonts.poppins(
-                                                    fontSize: 10.5,
-                                                    fontWeight: FontWeight.bold,
-                                                    color: _primaryBlue,
-                                                  ),
-                                                )
-                                              else if (action == 'return')
-                                                Text(
-                                                  'Kembalikan →',
-                                                  style: GoogleFonts.poppins(
-                                                    fontSize: 10.5,
-                                                    fontWeight: FontWeight.bold,
-                                                    color: const Color(0xFFEA580C),
-                                                  ),
-                                                ),
-                                            ],
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            );
-                          },
-                        ),
-                ),
-                const SizedBox(height: 8),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: SizedBox(
-                    width: double.infinity,
-                    child: OutlinedButton(
-                      style: OutlinedButton.styleFrom(
-                        side: const BorderSide(color: _borderColor),
-                        padding: const EdgeInsets.symmetric(vertical: 10),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                      ),
-                      onPressed: () {
-                        Navigator.pop(ctx);
-                        NavHelper.navigateTo(context, NotificationPage(user: _currentUser));
-                      },
-                      child: Text(
-                        'Buka Halaman Lengkap Notifikasi',
-                        style: GoogleFonts.poppins(
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w600,
-                          color: _primaryBlue,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 14),
-              ],
-            ),
-          );
-        },
-      ),
-    );
-  }
-
-  Widget _buildNotifFilterChip(String label, int index, int activeIndex, ValueChanged<int> onSelect) {
+  Widget _buildNotifFilterChip(
+    String label,
+    int index,
+    int activeIndex,
+    ValueChanged<int> onSelect,
+  ) {
     final isSelected = index == activeIndex;
     return InkWell(
       onTap: () => onSelect(index),
