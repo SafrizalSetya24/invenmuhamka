@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
 
 import '../../../data/dummy_data.dart';
 import '../../../utils/logout_helper.dart';
@@ -228,8 +229,8 @@ class _SaprasDashboardPageState extends State<SaprasDashboardPage> {
     return Container(
       width: 255,
       margin: isDrawer
-          ? const EdgeInsets.fromLTRB(14, 14, 14, 14)
-          : const EdgeInsets.fromLTRB(16, 16, 14, 16),
+          ? const EdgeInsets.all(12)
+          : const EdgeInsets.fromLTRB(14, 12, 12, 12),
       decoration: BoxDecoration(
         gradient: const LinearGradient(
           begin: Alignment.topCenter,
@@ -239,7 +240,7 @@ class _SaprasDashboardPageState extends State<SaprasDashboardPage> {
             Color(0xFF061A40),
           ],
         ),
-        borderRadius: BorderRadius.circular(24),
+        borderRadius: BorderRadius.circular(20),
         boxShadow: [
           BoxShadow(
             color: const Color(0xFF061A40).withValues(alpha: 0.22),
@@ -252,21 +253,21 @@ class _SaprasDashboardPageState extends State<SaprasDashboardPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Brand Logo Header (Creovative Panel Style)
+          // Brand Logo Header (Proporsional & Nyaman)
           Padding(
-            padding: const EdgeInsets.fromLTRB(18, 22, 18, 14),
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
             child: Row(
               children: [
                 Container(
-                  width: 40,
-                  height: 40,
-                  padding: const EdgeInsets.all(3),
+                  width: 38,
+                  height: 38,
+                  padding: const EdgeInsets.all(2.5),
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
                     color: Colors.white.withValues(alpha: 0.15),
                     border: Border.all(
                       color: Colors.white.withValues(alpha: 0.3),
-                      width: 1.5,
+                      width: 1.2,
                     ),
                   ),
                   child: ClipOval(
@@ -276,26 +277,24 @@ class _SaprasDashboardPageState extends State<SaprasDashboardPage> {
                     ),
                   ),
                 ),
-                const SizedBox(width: 12),
+                const SizedBox(width: 11),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text(
+                      Text(
                         'inventarisMuhamka',
-                        style: TextStyle(
-                          fontSize: 14.5,
+                        style: GoogleFonts.poppins(
+                          fontSize: 14,
                           fontWeight: FontWeight.bold,
                           color: Colors.white,
                           letterSpacing: -0.2,
                         ),
                       ),
-                      const SizedBox(height: 2),
                       Text(
                         'SMK Muhammadiyah Kramat',
-                        style: TextStyle(
+                        style: GoogleFonts.poppins(
                           fontSize: 10,
-                          fontWeight: FontWeight.w400,
                           color: Colors.white.withValues(alpha: 0.72),
                         ),
                         overflow: TextOverflow.ellipsis,
@@ -307,150 +306,184 @@ class _SaprasDashboardPageState extends State<SaprasDashboardPage> {
             ),
           ),
 
+          // Hairline divider pemisah header
+          Container(
+            margin: const EdgeInsets.symmetric(horizontal: 14),
+            height: 1,
+            color: Colors.white.withValues(alpha: 0.08),
+          ),
+
+          // Menu Navigasi Utama (Scrollable jika layar sempit, pas tanpa scrollbar)
           Expanded(
-            child: ListView(
-              padding: const EdgeInsets.symmetric(vertical: 6),
-              children: [
-                // Group 1: UTAMA
-                _buildSidebarGroupHeader('UTAMA'),
-                _buildSidebarNavItem(
-                  0,
-                  Icons.dashboard_rounded,
-                  'Dashboard',
-                  onTap: () {
-                    setState(() => _selectedSidebarIndex = 0);
-                    if (isDrawer) Navigator.of(context).pop();
-                  },
-                ),
-                _buildSidebarNavItem(
-                  1,
-                  Icons.assignment_turned_in_outlined,
-                  'Persetujuan Pinjam',
-                  badge: '12 Antrean',
-                  onTap: () {
-                    setState(() => _selectedSidebarIndex = 1);
-                    if (isDrawer) Navigator.of(context).pop();
-                  },
-                ),
-                _buildSidebarNavItem(
-                  2,
-                  Icons.qr_code_scanner_rounded,
-                  'Penyerahan Barang',
-                  onTap: () {
-                    setState(() => _selectedSidebarIndex = 2);
-                    if (isDrawer) Navigator.of(context).pop();
-                  },
-                ),
-                _buildSidebarNavItem(
-                  3,
-                  Icons.fact_check_outlined,
-                  'Pengembalian Fisik',
-                  badge: '8 Unit',
-                  onTap: () {
-                    setState(() => _selectedSidebarIndex = 3);
-                    if (isDrawer) Navigator.of(context).pop();
-                  },
-                ),
-
-                const SizedBox(height: 12),
-                // Group 2: INVENTARIS & LOGISTIK
-                _buildSidebarGroupHeader('INVENTARIS & LOGISTIK'),
-                _buildSidebarNavItem(
-                  4,
-                  Icons.inventory_2_outlined,
-                  'Katalog & Inventaris',
-                  onTap: () {
-                    setState(() => _selectedSidebarIndex = 4);
-                    if (isDrawer) Navigator.of(context).pop();
-                  },
-                ),
-                _buildSidebarNavItem(
-                  5,
-                  Icons.category_outlined,
-                  'Bahan Habis Pakai',
-                  badge: '3 Menipis',
-                  onTap: () {
-                    setState(() => _selectedSidebarIndex = 5);
-                    if (isDrawer) Navigator.of(context).pop();
-                  },
-                ),
-                _buildSidebarNavItem(
-                  6,
-                  Icons.build_outlined,
-                  'Antrean Perbaikan',
-                  badge: '14 Servis',
-                  onTap: () {
-                    setState(() => _selectedSidebarIndex = 6);
-                    if (isDrawer) Navigator.of(context).pop();
-                  },
-                ),
-
-                const SizedBox(height: 12),
-                // Group 3: LAYANAN
-                _buildSidebarGroupHeader('LAYANAN'),
-                _buildSidebarNavItem(
-                  7,
-                  Icons.chat_bubble_outline_rounded,
-                  'Keluhan Fasilitas',
-                  badge: '5 Baru',
-                  onTap: () {
-                    setState(() => _selectedSidebarIndex = 7);
-                    if (isDrawer) Navigator.of(context).pop();
-                  },
-                ),
-                _buildSidebarNavItem(
-                  8,
-                  Icons.notifications_none_rounded,
-                  'Riwayat Notifikasi',
-                  badge: _unreadNotifCount > 0 ? '$_unreadNotifCount' : null,
-                  onTap: () {
-                    setState(() => _selectedSidebarIndex = 8);
-                    if (isDrawer) Navigator.of(context).pop();
-                  },
-                ),
-
-                const SizedBox(height: 12),
-                // Group 4: AKUN
-                _buildSidebarGroupHeader('AKUN'),
-                Container(
-                  margin: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 4,
+            child: ScrollConfiguration(
+              behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
+              child: ListView(
+                physics: const ClampingScrollPhysics(),
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                children: [
+                  // Group 1: UTAMA
+                  _buildSidebarGroupHeader('UTAMA'),
+                  _buildSidebarNavItem(
+                    0,
+                    Icons.dashboard_rounded,
+                    'Dashboard',
+                    onTap: () {
+                      setState(() => _selectedSidebarIndex = 0);
+                      if (isDrawer) Navigator.of(context).pop();
+                    },
                   ),
+                  _buildSidebarNavItem(
+                    1,
+                    Icons.assignment_turned_in_outlined,
+                    'Persetujuan Pinjam',
+                    badge: '12 Antrean',
+                    onTap: () {
+                      setState(() => _selectedSidebarIndex = 1);
+                      if (isDrawer) Navigator.of(context).pop();
+                    },
+                  ),
+                  _buildSidebarNavItem(
+                    2,
+                    Icons.qr_code_scanner_rounded,
+                    'Penyerahan Barang',
+                    onTap: () {
+                      setState(() => _selectedSidebarIndex = 2);
+                      if (isDrawer) Navigator.of(context).pop();
+                    },
+                  ),
+                  _buildSidebarNavItem(
+                    3,
+                    Icons.fact_check_outlined,
+                    'Pengembalian Fisik',
+                    badge: '8 Unit',
+                    onTap: () {
+                      setState(() => _selectedSidebarIndex = 3);
+                      if (isDrawer) Navigator.of(context).pop();
+                    },
+                  ),
+
+                  const SizedBox(height: 6),
+                  // Group 2: INVENTARIS & LOGISTIK
+                  _buildSidebarGroupHeader('INVENTARIS & LOGISTIK'),
+                  _buildSidebarNavItem(
+                    4,
+                    Icons.inventory_2_outlined,
+                    'Katalog & Inventaris',
+                    onTap: () {
+                      setState(() => _selectedSidebarIndex = 4);
+                      if (isDrawer) Navigator.of(context).pop();
+                    },
+                  ),
+                  _buildSidebarNavItem(
+                    5,
+                    Icons.category_outlined,
+                    'Bahan Habis Pakai',
+                    badge: '3 Menipis',
+                    onTap: () {
+                      setState(() => _selectedSidebarIndex = 5);
+                      if (isDrawer) Navigator.of(context).pop();
+                    },
+                  ),
+                  _buildSidebarNavItem(
+                    6,
+                    Icons.build_outlined,
+                    'Antrean Perbaikan',
+                    badge: '14 Servis',
+                    onTap: () {
+                      setState(() => _selectedSidebarIndex = 6);
+                      if (isDrawer) Navigator.of(context).pop();
+                    },
+                  ),
+
+                  const SizedBox(height: 6),
+                  // Group 3: LAYANAN
+                  _buildSidebarGroupHeader('LAYANAN'),
+                  _buildSidebarNavItem(
+                    7,
+                    Icons.chat_bubble_outline_rounded,
+                    'Keluhan Fasilitas',
+                    badge: '5 Baru',
+                    onTap: () {
+                      setState(() => _selectedSidebarIndex = 7);
+                      if (isDrawer) Navigator.of(context).pop();
+                    },
+                  ),
+                  _buildSidebarNavItem(
+                    8,
+                    Icons.notifications_none_rounded,
+                    'Riwayat Notifikasi',
+                    badge: _unreadNotifCount > 0 ? '$_unreadNotifCount' : null,
+                    onTap: () {
+                      setState(() => _selectedSidebarIndex = 8);
+                      if (isDrawer) Navigator.of(context).pop();
+                    },
+                  ),
+                ],
+              ),
+            ),
+          ),
+
+          // Group 4: AKUN (Terkunci rapi di bagian bawah sidebar)
+          Container(
+            padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
+            decoration: BoxDecoration(
+              border: Border(
+                top: BorderSide(
+                  color: Colors.white.withValues(alpha: 0.08),
+                  width: 1,
+                ),
+              ),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.only(left: 4, bottom: 6),
+                  child: Text(
+                    'AKUN',
+                    style: GoogleFonts.poppins(
+                      fontSize: 9.5,
+                      fontWeight: FontWeight.w700,
+                      color: Colors.white.withValues(alpha: 0.52),
+                      letterSpacing: 1.0,
+                    ),
+                  ),
+                ),
+                Container(
                   padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
+                    horizontal: 10,
                     vertical: 8,
                   ),
                   decoration: BoxDecoration(
                     color: Colors.white.withValues(alpha: 0.1),
                     borderRadius: BorderRadius.circular(12),
                     border: Border.all(
-                      color: Colors.white.withValues(alpha: 0.12),
+                      color: Colors.white.withValues(alpha: 0.14),
                     ),
                   ),
                   child: Row(
                     children: [
                       CircleAvatar(
                         radius: 14,
-                        backgroundColor: Colors.white.withValues(alpha: 0.25),
+                        backgroundColor: Colors.white.withValues(alpha: 0.22),
                         child: Text(
                           _currentUser.initials,
-                          style: const TextStyle(
-                            fontSize: 10,
+                          style: GoogleFonts.poppins(
+                            fontSize: 10.5,
                             fontWeight: FontWeight.bold,
                             color: Colors.white,
                           ),
                         ),
                       ),
-                      const SizedBox(width: 8),
+                      const SizedBox(width: 9),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
                               _currentUser.name,
-                              style: const TextStyle(
-                                fontSize: 11,
+                              style: GoogleFonts.poppins(
+                                fontSize: 11.5,
                                 fontWeight: FontWeight.bold,
                                 color: Colors.white,
                               ),
@@ -458,25 +491,34 @@ class _SaprasDashboardPageState extends State<SaprasDashboardPage> {
                             ),
                             Text(
                               'Kepala Unit Sarpras',
-                              style: TextStyle(
+                              style: GoogleFonts.poppins(
                                 fontSize: 9.5,
-                                color: Colors.white.withValues(alpha: 0.7),
+                                color: Colors.white.withValues(alpha: 0.72),
                               ),
                               overflow: TextOverflow.ellipsis,
                             ),
                           ],
                         ),
                       ),
+                      InkWell(
+                        onTap: () => LogoutHelper.confirmLogout(context),
+                        borderRadius: BorderRadius.circular(7),
+                        child: Container(
+                          padding: const EdgeInsets.all(5.5),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.12),
+                            borderRadius: BorderRadius.circular(7),
+                          ),
+                          child: const Icon(
+                            Icons.logout_rounded,
+                            size: 15,
+                            color: Colors.white,
+                          ),
+                        ),
+                      ),
                     ],
                   ),
                 ),
-                _buildSidebarNavItem(
-                  99,
-                  Icons.logout_rounded,
-                  'Keluar',
-                  onTap: () => LogoutHelper.confirmLogout(context),
-                ),
-                const SizedBox(height: 12),
               ],
             ),
           ),
@@ -487,14 +529,14 @@ class _SaprasDashboardPageState extends State<SaprasDashboardPage> {
 
   Widget _buildSidebarGroupHeader(String label) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
+      padding: const EdgeInsets.fromLTRB(14, 8, 14, 4),
       child: Text(
         label,
-        style: TextStyle(
-          fontSize: 10,
+        style: GoogleFonts.poppins(
+          fontSize: 9.5,
           fontWeight: FontWeight.w700,
-          color: Colors.white.withValues(alpha: 0.55),
-          letterSpacing: 1.1,
+          color: Colors.white.withValues(alpha: 0.52),
+          letterSpacing: 1.0,
         ),
       ),
     );
@@ -510,58 +552,66 @@ class _SaprasDashboardPageState extends State<SaprasDashboardPage> {
   }) {
     final isSelected = _selectedSidebarIndex == index;
 
-    return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
-      decoration: BoxDecoration(
-        color: isSelected
-            ? Colors.white.withValues(alpha: 0.18)
-            : Colors.transparent,
-        borderRadius: BorderRadius.circular(14),
-      ),
-      child: ListTile(
-        dense: true,
-        horizontalTitleGap: 10,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 0),
-        leading: Icon(
-          icon,
-          size: 19,
-          color: isSelected
-              ? Colors.white
-              : Colors.white.withValues(alpha: 0.8),
-        ),
-        title: Text(
-          label,
-          style: TextStyle(
-            fontSize: 12.5,
-            fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+      child: InkWell(
+        onTap: onTap ?? () => setState(() => _selectedSidebarIndex = index),
+        borderRadius: BorderRadius.circular(10),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7.5),
+          decoration: BoxDecoration(
             color: isSelected
-                ? Colors.white
-                : Colors.white.withValues(alpha: 0.85),
+                ? Colors.white.withValues(alpha: 0.18)
+                : Colors.transparent,
+            borderRadius: BorderRadius.circular(10),
           ),
-        ),
-        trailing: badge != null
-            ? Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 7,
-                  vertical: 2.5,
-                ),
-                decoration: BoxDecoration(
-                  color: isSelected
-                      ? Colors.white.withValues(alpha: 0.25)
-                      : (badgeColor ?? Colors.white.withValues(alpha: 0.16)),
-                  borderRadius: BorderRadius.circular(10),
-                ),
+          child: Row(
+            children: [
+              Icon(
+                icon,
+                size: 17.5,
+                color: isSelected
+                    ? Colors.white
+                    : Colors.white.withValues(alpha: 0.82),
+              ),
+              const SizedBox(width: 9.5),
+              Expanded(
                 child: Text(
-                  badge,
-                  style: const TextStyle(
-                    fontSize: 9.5,
-                    fontWeight: FontWeight.bold,
-                    color: Colors.white,
+                  label,
+                  style: GoogleFonts.poppins(
+                    fontSize: 12.5,
+                    fontWeight: isSelected ? FontWeight.w600 : FontWeight.w400,
+                    color: isSelected
+                        ? Colors.white
+                        : Colors.white.withValues(alpha: 0.88),
+                  ),
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              if (badge != null)
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 7,
+                    vertical: 2.5,
+                  ),
+                  decoration: BoxDecoration(
+                    color: isSelected
+                        ? Colors.white.withValues(alpha: 0.25)
+                        : (badgeColor ?? Colors.white.withValues(alpha: 0.16)),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Text(
+                    badge,
+                    style: GoogleFonts.poppins(
+                      fontSize: 9.5,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.white,
+                    ),
                   ),
                 ),
-              )
-            : null,
-        onTap: onTap ?? () => setState(() => _selectedSidebarIndex = index),
+            ],
+          ),
+        ),
       ),
     );
   }

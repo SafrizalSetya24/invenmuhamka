@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../../data/dummy_data.dart';
+import '../../../services/api_service.dart';
 import '../../../utils/logout_helper.dart';
 
 class AdminDashboardPage extends StatefulWidget {
@@ -46,6 +47,25 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
   void initState() {
     super.initState();
     _initData();
+    _loadUsersFromBackend();
+  }
+
+  Future<void> _loadUsersFromBackend() async {
+    try {
+      final backendUsers = await ApiService.instance.fetchUsers();
+      if (backendUsers.isNotEmpty && mounted) {
+        setState(() {
+          for (final u in backendUsers) {
+            final idx = _userList.indexWhere((existing) => existing['identifier'] == u['identifier']);
+            if (idx >= 0) {
+              _userList[idx] = u;
+            } else {
+              _userList.insert(0, u);
+            }
+          }
+        });
+      }
+    } catch (_) {}
   }
 
   void _initData() {
@@ -1877,6 +1897,7 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
     final nameCtrl = TextEditingController();
     final idCtrl = TextEditingController();
     final classCtrl = TextEditingController();
+    final passCtrl = TextEditingController(text: '123');
     String selectedRole = 'Siswa';
 
     showDialog(
@@ -1911,7 +1932,7 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
                 TextField(
                   controller: idCtrl,
                   decoration: InputDecoration(
-                    labelText: selectedRole == 'Siswa' ? 'Nomor Induk Siswa (NIS)' : (selectedRole == 'Guru' ? 'NUPTK' : 'Username Login'),
+                    labelText: selectedRole == 'Siswa' ? 'Nomor Induk Siswa (NIS)' : (selectedRole == 'Guru' ? 'NUPTK' : 'Username Login / Email'),
                     hintText: selectedRole == 'Siswa' ? 'Contoh: 22090301' : 'Contoh: 1988...',
                     border: const OutlineInputBorder(),
                     isDense: true,
@@ -1927,6 +1948,17 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
                     isDense: true,
                   ),
                 ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: passCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'Kata Sandi Awal (Bawaan)',
+                    hintText: 'Bawaan: 123 (Minimal 8 karakter untuk backend)',
+                    helperText: 'Kata sandi ini digunakan untuk login pertama kali.',
+                    border: OutlineInputBorder(),
+                    isDense: true,
+                  ),
+                ),
               ],
             ),
           ),
@@ -1934,24 +1966,41 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
             TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Batal')),
             ElevatedButton(
               style: ElevatedButton.styleFrom(backgroundColor: _primaryBlue, foregroundColor: Colors.white),
-              onPressed: () {
+              onPressed: () async {
+                final messenger = ScaffoldMessenger.of(context);
                 if (nameCtrl.text.trim().isEmpty || idCtrl.text.trim().isEmpty) {
-                  ScaffoldMessenger.of(context).showSnackBar(
+                  messenger.showSnackBar(
                     const SnackBar(content: Text('Harap lengkapi nama dan identitas pengguna!'), backgroundColor: Colors.red),
                   );
                   return;
                 }
 
+                final chosenPass = passCtrl.text.trim().isNotEmpty ? passCtrl.text.trim() : '123';
                 final parts = nameCtrl.text.trim().split(' ');
                 final initials = parts.length > 1 ? '${parts[0][0]}${parts[1][0]}'.toUpperCase() : parts[0].substring(0, 2).toUpperCase();
+                final inputName = nameCtrl.text.trim();
+                final inputId = idCtrl.text.trim();
+                final inputClass = classCtrl.text.trim();
 
+                Navigator.pop(ctx);
+
+                // Daftarkan ke backend NestJS jika terhubung
+                final res = await ApiService.instance.createUser(
+                  role: selectedRole,
+                  name: inputName,
+                  identifier: inputId,
+                  subInfo: inputClass,
+                  password: chosenPass,
+                );
+
+                if (!mounted) return;
                 setState(() {
                   _userList.insert(0, {
-                    'id': 'usr-${DateTime.now().millisecondsSinceEpoch}',
-                    'name': nameCtrl.text.trim(),
-                    'identifier': idCtrl.text.trim(),
+                    'id': res?['id'] ?? 'usr-${DateTime.now().millisecondsSinceEpoch}',
+                    'name': inputName,
+                    'identifier': inputId,
                     'role': selectedRole,
-                    'subInfo': classCtrl.text.trim().isNotEmpty ? classCtrl.text.trim() : '-',
+                    'subInfo': inputClass.isNotEmpty ? inputClass : '-',
                     'initials': initials,
                     'hasFace': false,
                     'status': 'Aktif',
@@ -1963,17 +2012,16 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
                     'role': 'Admin',
                     'action': 'CREATE_USER',
                     'actionBadge': 'USER_ADD',
-                    'desc': 'Mendaftarkan akun baru $selectedRole: ${nameCtrl.text.trim()} (${idCtrl.text.trim()}).',
+                    'desc': 'Mendaftarkan akun baru $selectedRole: $inputName ($inputId).',
                     'ip': '192.168.1.10 (Lab IT)',
                     'status': 'SUCCESS',
                     'color': const Color(0xFF16A34A),
                   });
                 });
 
-                Navigator.pop(ctx);
-                ScaffoldMessenger.of(context).showSnackBar(
+                messenger.showSnackBar(
                   SnackBar(
-                    content: Text('Akun $selectedRole "${nameCtrl.text}" berhasil dibuat! Kata sandi bawaan: "123".'),
+                    content: Text('Akun $selectedRole "$inputName" berhasil dibuat! Kata sandi: "$chosenPass".'),
                     backgroundColor: const Color(0xFF16A34A),
                   ),
                 );

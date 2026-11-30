@@ -59,6 +59,7 @@ class _LoginScreenState extends State<LoginScreen> {
   void _startAutoSlide() {
     _autoSlideTimer = Timer.periodic(const Duration(seconds: 5), (_) {
       if (!mounted) return;
+      if (!_pageController.hasClients) return;
       final next = (_currentDotIndex + 1) % _heroSlides.length;
       _pageController.animateToPage(
         next,
@@ -372,11 +373,13 @@ class _LoginScreenState extends State<LoginScreen> {
           cursor: SystemMouseCursors.click,
           child: GestureDetector(
             onTap: () {
-              _pageController.animateToPage(
-                i,
-                duration: const Duration(milliseconds: 500),
-                curve: Curves.easeInOutCubic,
-              );
+              if (_pageController.hasClients) {
+                _pageController.animateToPage(
+                  i,
+                  duration: const Duration(milliseconds: 500),
+                  curve: Curves.easeInOutCubic,
+                );
+              }
             },
             child: AnimatedContainer(
               duration: const Duration(milliseconds: 300),

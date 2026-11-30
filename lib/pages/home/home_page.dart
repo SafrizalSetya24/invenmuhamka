@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../data/dummy_data.dart';
+import '../../services/api_service.dart';
 import '../../utils/logout_helper.dart';
 import '../../utils/nav_helper.dart';
 import '../cart/cart_page.dart';
@@ -206,6 +207,79 @@ class _HomePageState extends State<HomePage> {
       'officer': 'Bpk. Ahmad Dahlan (Petugas Loket)',
       'quantity': 1,
     };
+    _loadBackendData();
+  }
+
+  Future<void> _loadBackendData() async {
+    // 1. Ambil katalog barang terbaru dari backend API
+    try {
+      final items = await ApiService.instance.fetchCatalogItems();
+      if (items.isNotEmpty && mounted) {
+        setState(() {
+          for (final it in items) {
+            if (!_catalogItems.any((c) => c['name'].toString().toLowerCase() == it.name.toLowerCase())) {
+              _catalogItems.add({
+                'id': it.id,
+                'name': it.name,
+                'category': it.category,
+                'itemClass': it.type == ItemType.consumable ? 'CONSUMABLE' : 'PER_UNIT',
+                'condition': 'LAYAK_PAKAI',
+                'specs': it.description,
+                'stock': it.availableStock,
+                'total': it.totalStock,
+                'location': it.location,
+                'icon': it.type == ItemType.consumable ? Icons.category_outlined : Icons.inventory_2_outlined,
+                'isAvailable': it.availableStock > 0,
+              });
+            }
+          }
+        });
+      }
+    } catch (_) {}
+
+    // 2. Ambil peminjaman aktif dari backend API
+    try {
+      final requests = await ApiService.instance.fetchMyBorrowRequests();
+      if (requests.isNotEmpty && mounted) {
+        final activeReq = requests.firstWhere(
+          (r) => r['status'] == 'WAITING_APPROVAL' || r['status'] == 'APPROVED',
+          orElse: () => <String, dynamic>{},
+        );
+
+        if (activeReq.isNotEmpty) {
+          final items = activeReq['items'] as List? ?? [];
+          final firstItem = items.isNotEmpty ? items.first : null;
+          final itemTypeName = firstItem?['itemType']?['name'] ?? 'Alat Praktik';
+          final startAtStr = activeReq['startAt'] ?? '';
+          final endAtStr = activeReq['endAt'] ?? '';
+
+          setState(() {
+            _hasActiveLoan = true;
+            _currentLoanStatus = activeReq['status'] ?? 'WAITING_APPROVAL';
+            _activeLoan = {
+              'requestId': activeReq['id'] ?? 'REQ-2026',
+              'ticketCode': activeReq['requestCode'] ?? 'BR-2026',
+              'itemName': itemTypeName,
+              'itemClass': firstItem?['itemType']?['itemClass'] ?? 'PER_UNIT',
+              'assignedUnitId': activeReq['bookings'] != null && (activeReq['bookings'] as List).isNotEmpty
+                  ? (activeReq['bookings'][0]['inventoryUnit']?['inventoryCode'] ?? 'UNIT-01')
+                  : 'Menunggu Unit',
+              'unitCondition': 'LAYAK_PAKAI',
+              'category': 'Peralatan Praktik',
+              'borrowDate': startAtStr,
+              'dueDate': endAtStr,
+              'noShowDeadline': '30 Menit sejak mulai',
+              'approvalDeadline': '2 Jam ke depan',
+              'teacher': 'Guru Pembimbing',
+              'purpose': activeReq['purpose'] ?? 'Praktikum Kejuruan',
+              'pickupLocation': 'Gudang Sarpras & Lab',
+              'officer': 'Petugas Loket Sarpras',
+              'quantity': firstItem?['quantityRequested'] ?? 1,
+            };
+          });
+        }
+      }
+    } catch (_) {}
   }
 
   @override
@@ -2250,14 +2324,58 @@ class _HomePageState extends State<HomePage> {
                 width: double.infinity,
                 height: 40,
                 child: ElevatedButton(
-                  onPressed: () {
+                  onPressed: () async {
                     Navigator.pop(ctx);
+
+                    final startDateTime = DateTime(
+                      selectedDate.year,
+                      selectedDate.month,
+                      selectedDate.day,
+                      startTime.hour,
+                      startTime.minute,
+                    );
+                    final endDateTime = DateTime(
+                      selectedDate.year,
+                      selectedDate.month,
+                      selectedDate.day,
+                      endTime.hour,
+                      endTime.minute,
+                    );
+
+                    String realId = 'REQ-2026-${1000 + (item['stock'] as int) * 123}';
+                    String realTicket = 'TKT-2026-${1000 + (item['stock'] as int) * 123}';
+
+                    // Cari itemTypeId yang valid dari backend
+                    String itemTypeId = item['id'].toString();
+                    if (!itemTypeId.contains('-') || itemTypeId.length < 30) {
+                      final types = await ApiService.instance.fetchCatalogItems();
+                      final match = types.firstWhere(
+                        (t) => t.name.toLowerCase().contains(item['name'].toString().split(' ').first.toLowerCase()),
+                        orElse: () => types.first,
+                      );
+                      itemTypeId = match.id;
+                    }
+
+                    final res = await ApiService.instance.createBorrowRequest(
+                      itemTypeId: itemTypeId,
+                      quantity: selectedQty,
+                      startAt: startDateTime,
+                      endAt: endDateTime,
+                      purpose: selectedPurpose,
+                      notes: 'Guru: $selectedTeacher',
+                    );
+
+                    if (res != null) {
+                      realId = res['id'] ?? realId;
+                      realTicket = res['requestCode'] ?? realTicket;
+                    }
+
                     setState(() {
                       _hasActiveLoan = true;
                       _currentLoanStatus = 'WAITING_APPROVAL'; // Permohonan baru berstatus WAITING_APPROVAL
                       _activeLoan = {
-                        'requestId': 'REQ-2026-${1000 + (item['stock'] as int) * 123}',
-                        'ticketCode': 'TKT-2026-${1000 + (item['stock'] as int) * 123}',
+                        'requestId': realId,
+                        'ticketCode': realTicket,
                         'itemName': item['name'],
                         'itemClass': item['itemClass'],
                         'assignedUnitId': isPerUnit ? '${item['id']}-U1' : 'STOK-${item['id']}',
@@ -2278,12 +2396,20 @@ class _HomePageState extends State<HomePage> {
                       };
                       _currentTabIndex = 2; // Pindah otomatis ke Tiket QR
                     });
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text('Permohonan berhasil diajukan! Menunggu persetujuan Sarpras.', style: GoogleFonts.poppins()),
-                        backgroundColor: const Color(0xFF16A34A),
-                      ),
-                    );
+
+                    if (mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text(
+                            res != null
+                                ? 'Permohonan berhasil tercatat di backend ($realTicket)! Menunggu persetujuan Sarpras.'
+                                : 'Permohonan berhasil diajukan! Menunggu persetujuan Sarpras.',
+                            style: GoogleFonts.poppins(),
+                          ),
+                          backgroundColor: const Color(0xFF16A34A),
+                        ),
+                      );
+                    }
                   },
                   style: ElevatedButton.styleFrom(
                     backgroundColor: _primaryBlue,
@@ -2327,17 +2453,23 @@ class _HomePageState extends State<HomePage> {
               foregroundColor: Colors.white,
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
             ),
-            onPressed: () {
+            onPressed: () async {
               Navigator.pop(ctx);
+              final reqId = _activeLoan['requestId'];
+              if (reqId != null && reqId.toString().length > 20) {
+                await ApiService.instance.cancelBorrowRequest(reqId.toString());
+              }
               setState(() {
                 _hasActiveLoan = false;
               });
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: Text('Permohonan peminjaman berhasil dibatalkan.', style: GoogleFonts.poppins()),
-                  backgroundColor: const Color(0xFFDC2626),
-                ),
-              );
+              if (mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text('Permohonan peminjaman berhasil dibatalkan di sistem.', style: GoogleFonts.poppins()),
+                    backgroundColor: const Color(0xFFDC2626),
+                  ),
+                );
+              }
             },
             child: Text('Ya, Batalkan Pinjam', style: GoogleFonts.poppins(fontSize: 12, fontWeight: FontWeight.bold)),
           ),
